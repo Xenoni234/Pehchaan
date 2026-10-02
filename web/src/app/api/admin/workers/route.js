@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
-import { jsonError, requireUser } from '@/lib/dal';
+import { jsonError, num, requireUser } from '@/lib/dal';
 import { maskAadhaar } from '@/lib/aadhaar';
 
 const STATUSES = ['PENDING', 'VERIFIED', 'REJECTED'];
@@ -15,27 +15,27 @@ export async function GET(request) {
     const status = STATUSES.includes(param) ? param : 'PENDING';
 
     const [workers, counts] = await Promise.all([
-      prisma.workerProfile.findMany({
+      prisma.worker.findMany({
         where: { verificationStatus: status },
         include: { user: true },
-        orderBy: { user: { createdAt: 'asc' } },
+        orderBy: { createdAt: 'asc' },
       }),
-      prisma.workerProfile.groupBy({ by: ['verificationStatus'], _count: true }),
+      prisma.worker.groupBy({ by: ['verificationStatus'], _count: true }),
     ]);
 
     return NextResponse.json({
       counts: Object.fromEntries(STATUSES.map((s) => [s, counts.find((c) => c.verificationStatus === s)?._count || 0])),
       workers: workers.map((w) => ({
         id: w.id,
-        name: w.user.name,
-        phone: w.user.phone,
+        name: w.user?.name || w.name,
+        phone: w.user?.phone || w.phone,
         category: w.category,
-        dailyRate: w.dailyRate,
+        dailyRate: num(w.dailyRate),
         aadhaar: maskAadhaar(w.aadhaarLast4),
         pehchaanId: w.pehchaanId,
         verificationStatus: w.verificationStatus,
         rejectionReason: w.rejectionReason,
-        registeredAt: w.user.createdAt,
+        registeredAt: w.createdAt,
         verifiedAt: w.verifiedAt,
       })),
     });

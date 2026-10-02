@@ -64,7 +64,7 @@ export default function ProfileModal({ profile, onClose, onSaved, requireAddress
     <Modal title="My Profile" onClose={onClose}>
       <form onSubmit={save} className="stack">
         {error && <div className="alert alert-error">{error}</div>}
-        <p className="muted">Phone: {profile.phone}</p>
+        <p className="muted">{profile.email}{profile.phone ? ` · ${profile.phone}` : ''}</p>
         {profile.worker?.pehchaanId && <p className="muted">Pehchaan ID: {profile.worker.pehchaanId}</p>}
 
         <div>

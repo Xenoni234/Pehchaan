@@ -1,50 +1,72 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { jsonError, requireUser } from '@/lib/dal';
+import { employmentWage } from '@/lib/wages';
+import { notify } from '@/lib/notify';
 
-// Requests payment for all unpaid attendance days, one payout per site (paid by that site's contractor).
+// Bills the contractor for every unpaid attendance day: one PENDING wage record per assignment.
+// The contractor marks it paid from the worker portal's Wages screen.
 export async function POST() {
   const { user, error } = await requireUser(['WORKER']);
   if (error) return error;
 
   try {
-    const unpaid = await prisma.siteAttendance.findMany({
-      where: { workerId: user.workerProfile.id, payoutId: null },
-      include: { site: { include: { contractor: true } } },
+    const unpaid = await prisma.attendance.findMany({
+      where: { employment: { workerId: user.worker?.id }, wageRecordId: null, status: 'PRESENT' },
+      include: { employment: { include: { worksite: true, contractor: true } } },
+      orderBy: { attendanceDate: 'asc' },
     });
     if (unpaid.length === 0) return jsonError('No unpaid attendance days to request', 409);
 
-    const bySite = new Map();
+    const byEmployment = new Map();
     for (const a of unpaid) {
-      if (!a.site.contractor) continue;
-      const list = bySite.get(a.siteId) || [];
+      const list = byEmployment.get(a.employmentId) || [];
       list.push(a);
-      bySite.set(a.siteId, list);
+      byEmployment.set(a.employmentId, list);
     }
 
     const created = await prisma.$transaction(async (tx) => {
-      const payouts = [];
-      for (const [siteId, days] of bySite) {
-        const site = days[0].site;
-        const payout = await tx.payout.create({
+      const records = [];
+      for (const days of byEmployment.values()) {
+        const { employment } = days[0];
+        const amount = days.length * employmentWage(employment);
+        const record = await tx.wageRecord.create({
           data: {
-            payeeId: user.id,
-            payerId: site.contractor.userId,
-            siteId,
-            amount: days.length * site.dailyWage,
-            type: 'SITE_WAGE',
+            employmentId: employment.id,
+            periodStart: days[0].attendanceDate,
+            periodEnd: days[days.length - 1].attendanceDate,
+            daysWorked: days.length,
+            grossAmount: amount,
+            deductions: 0,
+            netAmount: amount,
+            paymentStatus: 'PENDING',
           },
         });
-        await tx.siteAttendance.updateMany({
-          where: { id: { in: days.map((d) => d.id) }, payoutId: null },
-          data: { payoutId: payout.id },
+        await tx.attendance.updateMany({
+          where: { id: { in: days.map((d) => d.id) }, wageRecordId: null },
+          data: { wageRecordId: record.id },
         });
-        payouts.push(payout);
+        records.push({ record, employment });
       }
-      return payouts;
+      return records;
     });
 
-    return NextResponse.json({ requested: created.length, total: created.reduce((s, p) => s + p.amount, 0) }, { status: 201 });
+    for (const { record, employment } of created) {
+      if (employment.contractor.userId) {
+        await notify(employment.contractor.userId, {
+          type: 'WAGE',
+          title: 'Wage payment requested',
+          message: `${user.name} requested ₹${Number(record.netAmount)} for ${record.daysWorked} day(s) at ${employment.worksite.name}.`,
+          priority: 'HIGH',
+          actionUrl: `/contractor/wages/${record.id}`,
+        });
+      }
+    }
+
+    return NextResponse.json(
+      { requested: created.length, total: created.reduce((s, c) => s + Number(c.record.netAmount), 0) },
+      { status: 201 }
+    );
   } catch (err) {
     console.error('Payout request error:', err);
     return jsonError('Failed to request payout', 500);

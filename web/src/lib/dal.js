@@ -1,24 +1,24 @@
 import 'server-only';
 import { cache } from 'react';
-import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import prisma from './prisma';
-import { decrypt } from './session-token';
-import { SESSION_COOKIE } from './constants';
+import { createSupabaseServerClient } from './supabase/server';
 
+/** Verified Supabase Auth claims for this request, or null. */
 export const getSession = cache(async () => {
-  const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  const payload = await decrypt(token);
-  if (!payload?.userId) return null;
-  return { userId: payload.userId, role: payload.role };
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.auth.getClaims();
+  if (error || !data?.claims?.sub) return null;
+  return { userId: data.claims.sub, role: data.claims.app_metadata?.role ?? null };
 });
 
+/** The signed-in user's `users` row with role profiles. The role comes from the database. */
 export const getCurrentUser = cache(async () => {
   const session = await getSession();
   if (!session) return null;
   const user = await prisma.user.findUnique({
     where: { id: session.userId },
-    include: { workerProfile: true, contractorProfile: true, builderProfile: true },
+    include: { worker: true, contractor: true, builder: true },
   });
   if (!user || !user.isActive) return null;
   return user;
@@ -60,10 +60,16 @@ export function publicUser(user) {
   return {
     id: user.id,
     name: user.name,
+    email: user.email,
     phone: user.phone,
     role: user.role,
     address: user.address,
     latitude: user.latitude,
     longitude: user.longitude,
   };
+}
+
+/** Prisma Decimal (or null) → JS number. */
+export function num(value) {
+  return value === null || value === undefined ? null : Number(value);
 }

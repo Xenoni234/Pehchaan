@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
-import { jsonError, requireUser } from '@/lib/dal';
-import { todayInIndia } from '@/lib/dates';
+import { jsonError, num, requireUser } from '@/lib/dal';
+import { startOfTodayInIndia, todayInIndia } from '@/lib/dates';
+import { employmentWage } from '@/lib/wages';
 
 // Dashboard summary for the signed-in worker.
 export async function GET() {
@@ -9,60 +10,73 @@ export async function GET() {
   if (error) return error;
 
   try {
-    const profile = user.workerProfile;
+    const worker = user.worker;
+    if (!worker) return jsonError('Worker profile not found', 404);
     const today = todayInIndia();
 
-    const [assignments, todayAttendance, unpaidAttendance, bookingPayouts, sitePayouts] = await Promise.all([
-      prisma.siteAssignment.findMany({
-        where: { workerId: profile.id, active: true, site: { status: 'ACTIVE' } },
-        include: { site: { include: { contractor: { include: { user: true } } } } },
+    const [completedBookings, employments, unpaidAttendance, wageRecords] = await Promise.all([
+      prisma.booking.findMany({ where: { workerId: user.id, status: 'COMPLETED' }, select: { rate: true, completedAt: true } }),
+      prisma.employment.findMany({
+        where: { workerId: worker.id, employmentStatus: 'ACTIVE', worksite: { status: 'ACTIVE' } },
+        include: {
+          worksite: true,
+          contractor: { include: { user: true } },
+          attendance: { where: { attendanceDate: today } },
+        },
       }),
-      prisma.siteAttendance.findMany({ where: { workerId: profile.id, date: today } }),
-      prisma.siteAttendance.findMany({
-        where: { workerId: profile.id, payoutId: null },
-        include: { site: true },
+      prisma.attendance.findMany({
+        where: { employment: { workerId: worker.id }, wageRecordId: null, status: 'PRESENT' },
+        include: { employment: { include: { worksite: true } } },
       }),
-      prisma.payout.findMany({ where: { payeeId: user.id, type: 'BOOKING' } }),
-      prisma.payout.findMany({
-        where: { payeeId: user.id, type: 'SITE_WAGE' },
-        include: { site: true },
+      prisma.wageRecord.findMany({
+        where: { employment: { workerId: worker.id } },
+        include: { employment: { include: { worksite: true } } },
         orderBy: { createdAt: 'desc' },
+        take: 20,
       }),
     ]);
 
-    const startOfToday = today.getTime() - 5.5 * 60 * 60 * 1000; // IST midnight in UTC
-    const bookingToday = bookingPayouts.filter((p) => p.createdAt.getTime() >= startOfToday).reduce((s, p) => s + p.amount, 0);
-    const bookingTotal = bookingPayouts.reduce((s, p) => s + p.amount, 0);
-    const unpaidWages = unpaidAttendance.reduce((s, a) => s + a.site.dailyWage, 0);
-    const pendingPayouts = sitePayouts.filter((p) => p.status === 'REQUESTED').reduce((s, p) => s + p.amount, 0);
-    const paidWages = sitePayouts.filter((p) => p.status === 'PAID').reduce((s, p) => s + p.amount, 0);
+    const startOfToday = startOfTodayInIndia();
+    const bookingTotal = completedBookings.reduce((s, b) => s + num(b.rate), 0);
+    const bookingToday = completedBookings.filter((b) => b.completedAt >= startOfToday).reduce((s, b) => s + num(b.rate), 0);
+    const unpaidWages = unpaidAttendance.reduce((s, a) => s + employmentWage(a.employment), 0);
+    const pendingPayouts = wageRecords.filter((w) => ['PENDING', 'PROCESSING'].includes(w.paymentStatus)).reduce((s, w) => s + num(w.netAmount), 0);
+    const paidWages = wageRecords.filter((w) => w.paymentStatus === 'PAID').reduce((s, w) => s + num(w.netAmount), 0);
 
     return NextResponse.json({
       worker: {
-        name: user.name,
+        name: user.name || worker.name,
         phone: user.phone,
-        pehchaanId: profile.pehchaanId,
-        verificationStatus: profile.verificationStatus,
-        rejectionReason: profile.rejectionReason,
-        category: profile.category,
-        dailyRate: profile.dailyRate,
-        isOnline: profile.isOnline,
-        ratingAvg: profile.ratingAvg,
-        ratingCount: profile.ratingCount,
+        pehchaanId: worker.pehchaanId,
+        verificationStatus: worker.verificationStatus,
+        rejectionReason: worker.rejectionReason,
+        category: worker.category,
+        dailyRate: num(worker.dailyRate),
+        isOnline: worker.isOnline,
+        ratingAvg: worker.ratingAvg,
+        ratingCount: worker.ratingCount,
       },
       earnings: { bookingToday, bookingTotal },
       siteEarnings: { unpaidDays: unpaidAttendance.length, unpaidWages, pendingPayouts, paidWages },
-      payouts: sitePayouts.map((p) => ({ id: p.id, amount: p.amount, status: p.status, siteName: p.site?.name, createdAt: p.createdAt })),
-      sites: assignments.map((a) => ({
-        siteId: a.site.id,
-        name: a.site.name,
-        location: a.site.location,
-        latitude: a.site.latitude,
-        longitude: a.site.longitude,
-        dailyWage: a.site.dailyWage,
-        contractorName: a.site.contractor?.companyName || 'Unassigned',
-        contractorPhone: a.site.contractor?.user.phone,
-        markedToday: todayAttendance.some((t) => t.siteId === a.site.id),
+      payouts: wageRecords.map((w) => ({
+        id: w.id,
+        amount: num(w.netAmount),
+        status: w.paymentStatus,
+        siteName: w.employment.worksite.name,
+        createdAt: w.createdAt,
+      })),
+      sites: employments.map((e) => ({
+        employmentId: e.id,
+        siteId: e.worksite.id,
+        name: e.worksite.name,
+        location: [e.worksite.city, e.worksite.state].filter(Boolean).join(', '),
+        latitude: e.worksite.latitude,
+        longitude: e.worksite.longitude,
+        dailyWage: employmentWage(e),
+        roleTitle: e.roleTitle,
+        contractorName: e.contractor.companyName,
+        contractorPhone: e.contractor.user?.phone,
+        markedToday: e.attendance.length > 0,
       })),
     });
   } catch (err) {

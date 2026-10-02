@@ -1,3 +1,4 @@
+import { PORTAL_URL } from '@/lib/constants';
 import Link from 'next/link';
 
 export default function Home() {
@@ -21,6 +22,9 @@ export default function Home() {
               Hire Now
             </Link>
           </div>
+          <p style={{ marginTop: '1.25rem', fontSize: '0.95rem' }}>
+            Worker or contractor? <a href={PORTAL_URL + '/login'} style={{ color: 'var(--primary)' }}>Open the Pehchaan Portal</a> for your ID card, site work, wages and schemes.
+          </p>
         </div>
 
         <div className="grid grid-cols-4 animate-fade-in-up delay-200" style={{ marginTop: '3rem' }}>

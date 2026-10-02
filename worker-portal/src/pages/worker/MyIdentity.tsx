@@ -1,6 +1,6 @@
 import { useOutletContext } from "react-router-dom"
 import { Icon, SectionHead } from "../../components/AppUI"
-import { IdentityCard } from "../../components/shared/IdentityCard"
+import { IdentityCard, identityText } from "../../components/shared/IdentityCard"
 import { WorkerContextType } from "../../layouts/WorkerLayout"
 
 export default function MyIdentity() {
@@ -9,14 +9,14 @@ export default function MyIdentity() {
   const download = () => {
     const blob = new Blob(
       [
-        "PEHCHAAN — DIGITAL WORKER ID\nRamesh Kumar\nID: PH-2025-084729\nMason · Pune, Maharashtra\nVerified worker\n\nYour identity. Your work. Your future.",
+        identityText(profile),
       ],
       { type: "text/plain" },
     )
     const url = URL.createObjectURL(blob)
     const a = document.createElement("a")
     a.href = url
-    a.download = "Pehchaan-Ramesh-Kumar.txt"
+    a.download = `Pehchaan-${(profile?.name || "ID").replace(/\s+/g, "-")}.txt`
     a.click()
     URL.revokeObjectURL(url)
     notify("Your identity details have been downloaded.")
@@ -57,7 +57,7 @@ export default function MyIdentity() {
           <div className="info-list">
             {[
               ["Full name", profile?.name || "Ramesh Kumar"],
-              ["Pehchaan ID", profile?.pehchaanId || "PH-2025-084729"],
+              ["Pehchaan ID", profile?.pehchaanId || "Pending verification"],
               ["Occupation", "Mason · Construction"],
               ["Location", profile?.city ? `${profile.city}, ${profile.state}` : "Pune, Maharashtra"],
               ["Experience", "8 years"],

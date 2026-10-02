@@ -1,72 +1,65 @@
 # Pehchaan
 
-Pehchaan is an online platform akin to Rapido or Swiggy, specifically designed for blue-collar workers (aka laborers) such as carpenters, electricians, and naka workers. 
+Pehchaan is a platform for blue-collar workers (naka workers, electricians, plumbers, carpenters, masons) that works like Rapido or Swiggy for daily-wage labour. It gives every worker a verified digital identity, a record of work and wages, and a fair way to be hired.
 
-## The Problem
-In India, laborers gather at "naka"s (intersections/squares) waiting for daily wage work. Often, they face issues like:
-- Non-payment or underpayment by employers.
-- Lack of formal identity and proof of work.
-- Unreliable job security.
-- Criminals hiding in unstructured crowds.
-- Ignorance about government schemes intended for them.
+## The problem
+Labourers gather at *nakas* (street-corner hiring points) waiting for daily work. They face non-payment and underpayment, have no formal identity or proof of work, have no job security, don't know about government schemes meant for them, and unverified crowds make hiring unsafe.
 
-## The Solution
-Pehchaan aims to digitize this ecosystem by providing a reliable platform for booking and managing laborers.
+## What Pehchaan does
+- **Pehchaan ID:** a worker signs up with their Aadhaar number; an admin verifies them and issues an ID such as `PEH-MH-7K29Q4`. Only verified workers can be hired.
+- **On-demand hiring:** customers book nearby verified workers. The booking moves through requested → accepted → in progress → completed, and the customer then leaves a rating.
+- **Site work:** builders create sites and hire contractors. Contractors manage jobs, workforce, attendance and wages. Workers check in with GPS on site and request their wages.
+- **Worker record:** each worker has an identity card, employment history, attendance, wage slips, skills, documents and welfare-scheme applications.
+- **Ratings and transparency:** customers rate workers, builders rate contractors, and notifications keep everyone informed.
 
-### Key Features
-1. **On-Demand Booking:** Users can easily book laborers, carpenters, electricians, etc. for daily work.
-2. **Pehchaan ID:** A unique identity provided to registered laborers after background checks (criminal records, etc.), ensuring safety and formal identity.
-3. **Contractor Management:** Contractors can hire laborers, keep track of them at various sites, and manage payments easily. Police verification becomes streamlined.
-4. **Government Schemes Portal:** A dedicated section for workers to view and understand various government schemes designed for their benefit.
-5. **Rating & Transparency System:** A robust rating system among the 4 user roles to maintain transparency and build trust.
+## Architecture: three apps, one database
 
-## User Roles (4-Tier Architecture)
+```
+                ┌──────────────────────────── Supabase project ────────────────────────────┐
+                │  Auth (email + password, role in app_metadata)      Postgres (RLS on)    │
+                └───────▲───────────────────────────▲────────────────────────▲─────────────┘
+                        │ session cookies            │ Prisma (server)        │ JDBC + Flyway
+┌───────────────────────┴───────┐   hand-off   ┌─────┴────────────────────┐   │
+│ web/  Next.js 16      :3000   │ ───────────► │ worker-portal/ React :5173│───┼──► backend/ Spring Boot :8080
+│ landing · signup/login (all)  │  (/api/auth/ │ worker + contractor       │ JWT  /api/v1/workers/me/**
+│ customer · builder · admin    │   portal)    │ workspaces                │      /api/v1/contractors/me/**
+│ worker gigs + GPS check-in    │              └───────────────────────────┘
+│ contractor hire requests      │
+└───────────────────────────────┘
+```
 
-1. **Customer:**
-   - Local individuals looking to hire naka workers for day jobs.
-   - Can search, book, pay, and rate workers.
+| Role | Uses | For |
+|---|---|---|
+| Customer | web | Find nearby verified workers, book, track, rate |
+| Builder | web | Create sites, hire contractors, track progress, rate contractors |
+| Admin | web | Verify workers and issue Pehchaan IDs |
+| Worker | web + portal | **web:** go online for gigs, accept jobs, GPS check-in, request wages · **portal:** ID card, employment, attendance, wages, skills, documents, schemes, notifications |
+| Contractor | web + portal | **web:** builder hire requests · **portal:** worksites, jobs, workforce, attendance, wage payments |
 
-2. **Worker (Laborer):**
-   - **Self-Day Mode:** Works like a Rapido driver; toggles "Online" to accept nearby job requests from customers.
-   - **Site-Day Mode:** Assigned to a contractor; views contractor details, site location, and schedule.
-   - Access to government schemes portal.
+Both apps share the same tables. For example:
+- A GPS check-in made in web appears in the portal's Attendance screen.
+- A wage request made in web appears in the contractor's portal Wages screen, and once it's marked paid there, web shows it as paid.
+- A site the builder hires a contractor for shows up in that contractor's portal Worksites.
 
-3. **Contractor:**
-   - Hired by Builders.
-   - Hires and manages multiple site workers.
-   - Tracks worker attendance, site location, and payments.
+| Folder | Stack | Owner of |
+|---|---|---|
+| `web/` | Next.js 16, React 19, Prisma 5, @supabase/ssr, zod, Leaflet | Signup (all roles), bookings, reviews, contracts, verification |
+| `backend/` | Java 21, Spring Boot 3.4, Spring Security (Supabase JWT), JPA, **Flyway** | **The database schema**, worker and contractor APIs, document storage |
+| `worker-portal/` | React 19, Vite, Tailwind, React Router, supabase-js | Worker and contractor workspaces |
 
-4. **Builder:**
-   - Hires contractors along with their team of workers.
-   - Rates contractors based on performance.
-   - Ensures reliable labor supply and transparency.
+The schema is changed **only** through Flyway migrations in `backend/src/main/resources/db/migration`. `web/prisma/schema.prisma` mirrors it and is never migrated.
 
-5. **Admin:** Verifies workers' background checks and issues Pehchaan IDs.
-
-## Tech Stack
-- **Frontend:** Next.js 16 (App Router), React 19, plain CSS (glassmorphism theme), Leaflet + OpenStreetMap maps.
-- **Backend:** Next.js Route Handlers (`src/app/api/**`), input validation with zod.
-- **Database:** Supabase Postgres through Prisma ORM (`prisma/schema.prisma`, migrations in `prisma/migrations`).
-- **Authentication:** custom session auth. Login is by phone + password (bcrypt) or OTP. The session is a JWT signed with `jose`, stored in an httpOnly cookie. Access is checked by role in `src/proxy.js` and again in every API route.
-- **Location:** browser geolocation and haversine distance, used for nearby workers and GPS-verified attendance.
-
-See [HOW_TO_OPERATE.md](HOW_TO_OPERATE.md) for setup, demo accounts and a walkthrough.
-
-## What works today
-- Role-based signup and login. Workers need admin verification before their Pehchaan ID is issued.
-- Full booking lifecycle: request → accept/decline → start → complete, with customer cancellation and a status timeline.
-- Ratings and reviews: customers rate workers; builders rate contractors.
-- Sites: builders create sites and hire contractors, contractors assign workers by Pehchaan ID, workers mark GPS-verified attendance and request wage payouts, and contractors mark them paid.
+See **[HOW_TO_OPERATE.md](HOW_TO_OPERATE.md)** to run it and **[ROLLBACK.md](ROLLBACK.md)** to undo the merge.
 
 ## Roadmap
-1. **Real SMS OTP** (MSG91/Twilio) with rate limiting.
-2. **Live updates** through Supabase Realtime instead of polling, plus live worker GPS tracking during a job.
-3. **In-app payments:** Razorpay/UPI escrow, where the customer pays up front and the money is released on completion.
-4. **Hindi and Marathi UI**, voice- and icon-led screens for workers with low literacy, and a PWA for low-end Android phones.
-5. **Stronger identity:** DigiLocker / Aadhaar e-KYC, police-verification document upload, and a QR code on the Pehchaan ID that can be scanned to verify it.
-6. **Government schemes engine:** eligibility matching for e-Shram, the BOCW welfare board and PM-SYM.
-7. **Dispute handling:** reporting non-payment, and an SOS button.
-8. **Quality:** Vitest/Playwright tests, CI, Sentry, and deployment on Vercel + Supabase.
+1. Phone OTP login through Supabase phone auth plus an SMS provider (MSG91 or Twilio).
+2. Supabase Realtime instead of polling, and live worker tracking during a job.
+3. In-app payments: a Razorpay or UPI escrow that releases money when the job is completed.
+4. Hindi and Marathi UI throughout (the portal already has a language toggle), voice-first screens, and a PWA.
+5. DigiLocker or Aadhaar e-KYC, police-verification uploads, and a QR code on the ID that can be scanned to verify it.
+6. Eligibility matching for welfare schemes (e-Shram, BOCW, PM-SYM).
+7. Disputes: reporting non-payment, and an SOS button.
+8. CI that runs the backend tests, web lint/build and the end-to-end scripts; deployment on Vercel, Render and Supabase.
 
 ---
-*Project Based Learning (PBL) Project*
+*Project Based Learning (PBL) project. The `web/` app and the `backend/` + `worker-portal/` apps were built by two team members and merged on 2026-10-03.*

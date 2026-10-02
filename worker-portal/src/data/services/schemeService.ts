@@ -24,10 +24,10 @@ export interface WorkerSchemeListResponse {
 
 export const schemeService = {
   async getMySchemes(): Promise<WorkerSchemeListResponse> {
-    return fetchWithAuth('/api/v1/workers/me/schemes');
+    return fetchWithAuth('/workers/me/schemes');
   },
   async applyForScheme(schemeId: string): Promise<WorkerSchemeResponse> {
-    return fetchWithAuth(`/api/v1/workers/me/schemes/${schemeId}/apply`, {
+    return fetchWithAuth(`/workers/me/schemes/${schemeId}/apply`, {
       method: 'POST'
     });
   }

@@ -6,6 +6,7 @@ import { haversineMeters } from '@/lib/geo';
 import { todayInIndia } from '@/lib/dates';
 import { ATTENDANCE_RADIUS_M } from '@/lib/constants';
 
+// GPS-verified self check-in. Writes to the same `attendance` table the worker portal shows.
 export async function POST(request) {
   const { user, error } = await requireUser(['WORKER']);
   if (error) return error;
@@ -13,18 +14,24 @@ export async function POST(request) {
   if (bodyError) return bodyError;
 
   try {
-    const profile = user.workerProfile;
-    const assignment = await prisma.siteAssignment.findUnique({
-      where: { siteId_workerId: { siteId: data.siteId, workerId: profile.id } },
-      include: { site: true },
+    const employment = await prisma.employment.findUnique({
+      where: { id: data.employmentId },
+      include: { worksite: true },
     });
-    if (!assignment || !assignment.active || assignment.site.status !== 'ACTIVE') {
+    if (
+      !employment ||
+      employment.workerId !== user.worker?.id ||
+      employment.employmentStatus !== 'ACTIVE' ||
+      employment.worksite.status !== 'ACTIVE'
+    ) {
       return jsonError('You are not assigned to this site', 403);
     }
+    const { latitude, longitude } = employment.worksite;
+    if (typeof latitude !== 'number' || typeof longitude !== 'number') {
+      return jsonError('This site has no GPS location yet. Ask your contractor to mark attendance instead.', 409);
+    }
 
-    const distance = Math.round(
-      haversineMeters(data.latitude, data.longitude, assignment.site.latitude, assignment.site.longitude)
-    );
+    const distance = Math.round(haversineMeters(data.latitude, data.longitude, latitude, longitude));
     if (distance > ATTENDANCE_RADIUS_M) {
       return jsonError(
         `You are ${(distance / 1000).toFixed(1)} km from the site. Move within ${ATTENDANCE_RADIUS_M} m to mark attendance.`,
@@ -32,11 +39,12 @@ export async function POST(request) {
       );
     }
 
-    const attendance = await prisma.siteAttendance.create({
+    const attendance = await prisma.attendance.create({
       data: {
-        siteId: data.siteId,
-        workerId: profile.id,
-        date: todayInIndia(),
+        employmentId: employment.id,
+        attendanceDate: todayInIndia(),
+        checkIn: new Date(),
+        status: 'PRESENT',
         checkInLat: data.latitude,
         checkInLng: data.longitude,
         distanceMeters: distance,

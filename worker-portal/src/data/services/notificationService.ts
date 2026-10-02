@@ -17,6 +17,6 @@ export interface NotificationListResponse {
 
 export const notificationService = {
   async getMyNotifications(): Promise<NotificationListResponse> {
-    return fetchWithAuth('/api/v1/workers/me/notifications');
+    return fetchWithAuth('/workers/me/notifications');
   }
 };

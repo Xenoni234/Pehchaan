@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { getCurrentUser } from '@/lib/dal';
-import { ROLE_HOME, ROLE_LABELS } from '@/lib/constants';
+import { PORTAL_ROLES, ROLE_HOME, ROLE_LABELS } from '@/lib/constants';
 import LogoutButton from './LogoutButton';
 
 export default async function NavUser() {
@@ -18,6 +18,9 @@ export default async function NavUser() {
   return (
     <nav className="nav">
       <Link href={ROLE_HOME[user.role]} className="nav-link">{ROLE_LABELS[user.role]} Dashboard</Link>
+      {PORTAL_ROLES.includes(user.role) && (
+        <a href="/api/auth/portal" className="nav-link">Portal ↗</a>
+      )}
       <span className="nav-user">👤 {user.name}</span>
       <LogoutButton />
     </nav>

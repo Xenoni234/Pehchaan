@@ -14,20 +14,18 @@ const ROLE_HINTS = {
 export default function AuthForm({ initialMode, initialRole, next }) {
   const router = useRouter();
   const [mode, setMode] = useState(initialMode); // login | signup
-  const [loginMethod, setLoginMethod] = useState('password'); // password | otp
   const [form, setForm] = useState({
     role: initialRole,
     name: '',
+    email: '',
     phone: '',
     password: '',
     aadhaar: '',
     category: CATEGORIES[0],
     dailyRate: '',
     companyName: '',
-    code: '',
   });
-  const [otpSent, setOtpSent] = useState(false);
-  const [devCode, setDevCode] = useState('');
+  const [handoff, setHandoff] = useState(null); // { portalUrl, redirectTo } for workers/contractors
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
@@ -41,6 +39,11 @@ export default function AuthForm({ initialMode, initialRole, next }) {
   };
 
   const finish = (data) => {
+    if (data.portalUrl && !next) {
+      setHandoff(data);
+      setLoading(false);
+      return;
+    }
     router.replace(next || data.redirectTo || '/');
     router.refresh(); // re-render the server header with the new session
   };
@@ -58,27 +61,15 @@ export default function AuthForm({ initialMode, initialRole, next }) {
         body: {
           role: form.role,
           name: form.name,
+          email: form.email,
           phone: form.phone,
           password: form.password,
           ...(form.role === 'WORKER' && { aadhaar: form.aadhaar, category: form.category, dailyRate: Number(form.dailyRate) }),
           ...((form.role === 'CONTRACTOR' || form.role === 'BUILDER') && { companyName: form.companyName }),
         },
       });
-    } else if (loginMethod === 'password') {
-      res = await api('/api/auth/login', { method: 'POST', body: { phone: form.phone, password: form.password } });
-    } else if (!otpSent) {
-      res = await api('/api/auth/otp/request', { method: 'POST', body: { phone: form.phone } });
-      setLoading(false);
-      if (!res.ok) {
-        setError(res.error);
-        return;
-      }
-      setOtpSent(true);
-      setDevCode(res.data.devCode || '');
-      setInfo('A 6-digit code has been sent to your phone.');
-      return;
     } else {
-      res = await api('/api/auth/otp/verify', { method: 'POST', body: { phone: form.phone, code: form.code } });
+      res = await api('/api/auth/login', { method: 'POST', body: { email: form.email, password: form.password } });
     }
 
     if (!res.ok) {
@@ -92,7 +83,33 @@ export default function AuthForm({ initialMode, initialRole, next }) {
   const submitLabel =
     mode === 'signup'
       ? form.role === 'WORKER' ? 'Sign up & apply for Pehchaan ID' : 'Create account'
-      : loginMethod === 'otp' && !otpSent ? 'Send OTP' : 'Login';
+      : 'Login';
+
+  if (handoff) {
+    return (
+      <div className="glass animate-fade-in-up stack" style={{ padding: '2.5rem', width: '100%', maxWidth: '520px', textAlign: 'center' }}>
+        <h1 className="text-gradient" style={{ fontSize: '2.2rem' }}>Welcome!</h1>
+        <p>Where would you like to go?</p>
+        <a href={handoff.portalUrl} className="btn btn-primary" style={{ padding: '1rem' }}>
+          🪪 Open Pehchaan Portal
+        </a>
+        <p className="muted" style={{ marginTop: '-0.5rem' }}>
+          {handoff.redirectTo === '/contractor'
+            ? 'Worksites, jobs, workforce, attendance and wages'
+            : 'Your identity card, employment, attendance, wages, skills, documents and schemes'}
+        </p>
+        <button
+          className="btn btn-outline"
+          onClick={() => {
+            router.replace(handoff.redirectTo);
+            router.refresh();
+          }}
+        >
+          {handoff.redirectTo === '/contractor' ? '📋 Builder hire requests' : '⚡ Gigs & site check-in'}
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="glass animate-fade-in-up" style={{ padding: '2.5rem', width: '100%', maxWidth: '520px' }}>
@@ -108,9 +125,6 @@ export default function AuthForm({ initialMode, initialRole, next }) {
 
       {error && <div className="alert alert-error" role="alert">{error}</div>}
       {info && <div className="alert alert-success">{info}</div>}
-      {devCode && otpSent && mode === 'login' && loginMethod === 'otp' && (
-        <div className="alert alert-info">Dev mode: your OTP is <strong>{devCode}</strong></div>
-      )}
 
       <form onSubmit={submit} className="stack" style={{ gap: '1.1rem' }}>
         {mode === 'signup' && (
@@ -159,53 +173,32 @@ export default function AuthForm({ initialMode, initialRole, next }) {
           </div>
         )}
 
-        {mode === 'login' && (
-          <div className="tabs" style={{ marginBottom: 0 }}>
-            <button type="button" className={`tab ${loginMethod === 'password' ? 'active' : ''}`} onClick={() => { setLoginMethod('password'); setError(''); setInfo(''); }}>Password</button>
-            <button type="button" className={`tab ${loginMethod === 'otp' ? 'active' : ''}`} onClick={() => { setLoginMethod('otp'); setError(''); setInfo(''); }}>OTP</button>
+        <div>
+          <label className="label" htmlFor="email">Email</label>
+          <input id="email" className="input" type="email" required autoComplete="email" value={form.email} onChange={set('email')} />
+        </div>
+
+        {mode === 'signup' && (
+          <div>
+            <label className="label" htmlFor="phone">Mobile number</label>
+            <input id="phone" className="input" type="tel" required placeholder="98765 43210" value={form.phone} onChange={set('phone')} />
           </div>
         )}
 
         <div>
-          <label className="label" htmlFor="phone">Phone number</label>
+          <label className="label" htmlFor="password">Password</label>
           <input
-            id="phone"
+            id="password"
             className="input"
-            type="tel"
+            type="password"
             required
-            placeholder="98765 43210"
-            value={form.phone}
-            disabled={mode === 'login' && loginMethod === 'otp' && otpSent}
-            onChange={set('phone')}
+            minLength={mode === 'signup' ? 8 : 1}
+            autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+            value={form.password}
+            onChange={set('password')}
           />
+          {mode === 'signup' && <p className="field-hint">At least 8 characters.</p>}
         </div>
-
-        {(mode === 'signup' || loginMethod === 'password') && (
-          <div>
-            <label className="label" htmlFor="password">Password</label>
-            <input
-              id="password"
-              className="input"
-              type="password"
-              required
-              minLength={mode === 'signup' ? 8 : 1}
-              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-              value={form.password}
-              onChange={set('password')}
-            />
-            {mode === 'signup' && <p className="field-hint">At least 8 characters.</p>}
-          </div>
-        )}
-
-        {mode === 'login' && loginMethod === 'otp' && otpSent && (
-          <div>
-            <label className="label" htmlFor="code">6-digit code</label>
-            <input id="code" className="input" inputMode="numeric" autoComplete="one-time-code" required pattern="\d{6}" maxLength={6} value={form.code} onChange={set('code')} />
-            <button type="button" className="link-btn" style={{ marginTop: '0.4rem' }} onClick={() => { setOtpSent(false); setDevCode(''); setInfo(''); }}>
-              Change number / resend
-            </button>
-          </div>
-        )}
 
         <button type="submit" disabled={loading} className="btn btn-primary" style={{ width: '100%', marginTop: '0.5rem', padding: '1rem' }}>
           {loading ? 'Please wait…' : submitLabel}

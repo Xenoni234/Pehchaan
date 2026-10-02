@@ -1,76 +1,97 @@
 # How to Operate Pehchaan
 
-Pehchaan is a **Next.js 16** app. It stores data in **Supabase Postgres** (through Prisma) and has role-based login (phone + password, or OTP).
+Pehchaan is three apps that share one Supabase project (see [README.md](README.md)).
 
-## 1. One-time setup
+## 1. Prerequisites
+- Node.js 20 or newer (tested on 24)
+- Java 21 or newer (tested on 24). The Gradle wrapper downloads Gradle itself.
+- Optional: `psql` and `pg_dump` for backups and rollback (`brew install libpq`)
 
-1. **Create a Supabase project** at https://supabase.com. In the project, open **Project Settings → Database → Connection string** and copy:
-   - the **Transaction pooler** URL (port `6543`) → `DATABASE_URL`. Append `?pgbouncer=true&connection_limit=1` to it.
-   - the **Session / direct** URL (port `5432`) → `DIRECT_URL`
-2. **Configure the app:**
-   ```bash
-   cd pehchaan-app
-   npm install
-   ```
-   Open `pehchaan-app/.env` and paste in the two URLs. `SESSION_SECRET` is already generated. `.env.example` lists every variable.
-3. **Create the tables and load demo data:**
-   ```bash
-   npm run db:migrate   # applies prisma/migrations to Supabase
-   npm run db:seed      # demo users, sites, bookings and reviews
-   ```
-   To wipe the database and start over, run `npm run db:reset`.
-4. **Run the app** with `npm run dev`, then open http://localhost:3000.
+## 2. Environment files (one-time)
+Each app has its own env file. **These files hold secrets: never commit or share them.** Each has an `.env.example` template beside it.
 
-## 2. Demo accounts
+| File | Keys |
+|---|---|
+| `backend/.env` | `DB_URL`, `DB_USER`, `DB_PASSWORD`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET`, `CORS_ALLOWED_ORIGINS` |
+| `worker-portal/.env.local` | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_API_BASE_URL`, `VITE_WEB_URL` |
+| `web/.env` | `DATABASE_URL` (pooler, port 6543), `DIRECT_URL` (port 5432), `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_PORTAL_URL`, `AADHAAR_SECRET` |
 
-Every seeded account uses the password **`pehchaan123`**.
+All three point at the **same** Supabase project. In `web/.env`, the database password must be URL-encoded (for example `@` becomes `%40`).
 
-| Role | Phone | Name |
-|---|---|---|
-| Admin | 9999999999 | Pehchaan Admin |
-| Customer | 6000000001 – 6000000005 | Anjali Deshmukh, Rohan Kadam, … |
-| Worker (verified) | 7000000001 – 7000000008 | Ramesh Kumar (PCH-1001), … |
-| Worker (pending verification) | 7000000009, 7000000010 | Raju Verma, Mukesh Paswan |
-| Contractor | 8000000001 – 8000000005 | Manish Mehta (Mehta Enterprises), … |
-| Builder | 9000000001 – 9000000005 | Lodha Group, … |
-
-**OTP login:** on the Login screen choose **OTP** and send a code. In development the code appears on screen and in the server console. Real SMS (MSG91/Twilio) plugs into `src/lib/otp.js`.
-
-## 3. How access works
-
-- Logging in sets an httpOnly session cookie: a signed JWT that holds the user's id and role.
-- `src/proxy.js` redirects signed-out users to `/auth`. It also sends users to their own dashboard if they open another role's page.
-- Every API route checks the session and the role again on the server (`requireUser` in `src/lib/dal.js`). APIs never accept a phone number or ID to decide who the caller is.
-- Admin accounts cannot be created through signup. They come only from the seed script, or are created directly in the database.
-
-## 4. Walkthrough
-
-### Worker verification
-1. Sign up as a **Worker** with your Aadhaar number, category and daily rate. Your dashboard shows **"verification in progress"**, and you can't go online yet.
-2. Log in as the **Admin** (`9999999999`) and open **/admin**. Approving the worker issues a Pehchaan ID (e.g. `PCH-7KQ2MX`). Rejecting requires a reason.
-3. Only the last 4 digits of the Aadhaar number are stored; the full number is saved only as a keyed hash.
-
-### Booking a worker (customer ↔ worker)
-1. **Customer (`6000000001`):** set an address in **My Profile**. "Use my location" also enables distances. Then filter by category and click **Book Now**. Workers are sorted by real distance.
-2. **Worker (`7000000001`):** the request appears under **Requests & jobs**. Click **Accept**, then **Start job**, then **Mark completed**.
-3. The customer sees each status change on a timeline, which refreshes every few seconds. A booking can be cancelled while it is *Requested* or *Accepted*.
-4. Once the job is completed, the customer clicks **Rate worker**. The worker's average rating updates immediately.
-5. The worker's **Job Earnings** show today's and all-time totals from completed jobs.
-
-### Site work (builder → contractor → worker)
-1. **Builder (`9000000001`):** click **+ New site**, enter a name, area, GPS point and daily wage, then **Hire** a contractor for that site.
-2. **Contractor (`8000000001`):** accept the request under **New Hire Requests**. Then assign workers to the site by Pehchaan ID.
-3. **Worker:** in **Site Day** mode, tap **Mark Attendance (GPS Verified)**. The browser location must be within **300 m** of the site, and attendance can be marked once per day.
-4. **Worker:** **Request Payout** bills the contractor for all unpaid days (days × site wage).
-5. **Contractor:** **Mark paid** under **Wage Payouts**. The worker's site earnings update.
-6. **Builder:** drag the progress slider, mark the site **Complete**, and **Rate** the contractor from the Contracts table.
-
-Tip: to test GPS attendance from a desk, override the location in your browser's dev tools (Sensors → Location) using the site's coordinates.
-
-## 5. Useful commands
-
+## 3. Run everything
 ```bash
-npx prisma studio            # browse/edit the database at http://localhost:5555
-npx prisma migrate dev       # after editing prisma/schema.prisma, creates a new migration
-npm run lint && npm run build
+./start-all.sh
 ```
+Then open **http://localhost:3000**. To run the apps one at a time instead:
+```bash
+cd backend && set -a && source .env && set +a && ./gradlew bootRun   # :8080
+cd worker-portal && npm install && npm run dev                       # :5173
+cd web && npm install && npm run dev                                 # :3000
+```
+
+### One-time database setup (already done on the shared project)
+1. **Migrations:** the backend applies Flyway migrations V1–V12 when it starts.
+2. **RLS on Flyway's table:** after the first run of V12, run this once:
+   ```sql
+   ALTER TABLE flyway_schema_history ENABLE ROW LEVEL SECURITY;
+   ```
+   It can't run inside the migration itself, because Flyway holds a lock on that table while migrating.
+3. **Demo data:** run `cd web && npm run db:seed`. It is safe to run again: it never deletes anything, and it also copies existing users' roles into their Supabase `app_metadata`.
+
+## 4. Demo accounts
+Every demo login uses the password **`pehchaan123`**.
+
+| Role | Email | Notes |
+|---|---|---|
+| Admin | `admin@pehchaan-demo.example.com` | `/admin`: verify workers |
+| Customer | `anjali.customer@…`, `rohan.customer@…`, `priya.customer@…` | Addresses and GPS already set |
+| Worker (verified) | `ramesh.worker@…` (PEH-MH-DEMO01), `suresh.worker@…`, `amit.worker@…`, `vijay.worker@…`, `bablu.worker@…`, `salim.worker@…` | Ramesh and Vijay work at Andheri Heights |
+| Worker (pending) | `raju.worker@…`, `mukesh.worker@…` | Waiting in the admin queue |
+| Contractor | `manish.contractor@…` (Mehta Enterprises), `sanjay.contractor@…`, `vinod.contractor@…` | Manish has a pending hire request |
+| Builder | `lodha.builder@…`, `oberoi.builder@…`, `godrej.builder@…` | |
+
+`…` = `@pehchaan-demo.example.com`. The teammate's original test accounts still work with their own password:
+- `pehchaan.worker.a+test@example.com`
+- `pehchaan.worker.b+test@example.com`
+- `pehchaan.contractor.a+test@example.com`
+- `pehchaan.contractor.b+test@example.com`
+
+## 5. Walkthrough across the apps
+1. **Signup and verification:**
+   1. Sign up at `/auth` as a **Worker**, giving an Aadhaar number, category and daily rate. The dashboard says verification is pending, and the worker can't go online.
+   2. Log in as **Admin** and approve the worker in `/admin`. A `PEH-MH-XXXXXX` ID is issued and a notification appears in the worker's portal bell.
+2. **On-demand booking:**
+   1. As **Anjali (customer)**, book Ramesh.
+   2. As **Ramesh**, go to the web Worker dashboard and **Accept**, then **Start job**, then **Mark completed**. The "New job request" notification also shows in his portal.
+   3. As Anjali, give a rating. Ramesh's average rating updates.
+3. **Worker portal hand-off:** a worker or contractor who logs into web chooses **Open Pehchaan Portal** and lands in the portal already signed in. They can also use **Portal ↗** in the header, or log in directly at http://localhost:5173/login.
+4. **Site work:**
+   1. As **Lodha (builder)**, click **+ New site** (use 📍 for GPS), then **Hire** a contractor.
+   2. As **Manish (contractor)**, **Accept** in web. The site now appears in the **portal → Worksites**, where Manish can create jobs and assign workers under **Workforce**.
+   3. As **Ramesh**, go to web → **Site Day** → **Mark Attendance (GPS Verified)**. The check-in only works within 300 m of the site; to test from a desk, use dev tools → Sensors → Location. The day appears in **portal → Attendance**.
+   4. As Ramesh, click **Request Payout**. A PENDING record appears in Manish's **portal → Wages**.
+   5. When Manish marks it **PAID**, Ramesh's web dashboard and portal **Wages & payments** both show it as paid.
+5. **Wrapping up a site:** as Lodha, move the progress slider, click **Complete** on the site (this ends the assignments), and **Rate** the contractor.
+
+## 6. Security model
+- **Login:** Supabase Auth with email and password. The role lives in `app_metadata`, which only server code with the service-role key can set.
+- **web:** `src/proxy.js` refreshes the session and does quick redirects based on role. Every API route then checks the user and role against the `users` table again (`requireUser` in `src/lib/dal.js`).
+- **backend:** checks the Supabase JWT and reads the role from the `users` table, so `/workers/**` requires WORKER and `/contractors/**` requires CONTRACTOR.
+- **Row Level Security is on for every table, with no policies.** The public anon key therefore can't read or write data through Supabase's REST API; only the two servers can, because they connect as the database owner.
+- **Aadhaar:** only a keyed hash and the last 4 digits are stored.
+
+## 7. Useful commands
+```bash
+cd backend && ./gradlew test                         # 148 backend tests
+cd web && npm run lint && npm run build
+cd worker-portal && npx tsc --noEmit && npm run build
+cd worker-portal && node --env-file=.env.local e2e.mjs   # teammate's live E2E check
+cd web && npx prisma db pull --print                 # see the live schema (compare with prisma/schema.prisma)
+```
+**Changing the schema:**
+1. Add `backend/src/main/resources/db/migration/V13__…sql`.
+2. Restart the backend so Flyway applies it.
+3. Update `web/prisma/schema.prisma`.
+4. Run `npx prisma generate`.
+
+Never run `prisma migrate` or `prisma db push` here.

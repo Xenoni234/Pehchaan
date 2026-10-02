@@ -1,8 +1,11 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
-import { jsonError, parseBody, requireUser } from '@/lib/dal';
+import { jsonError, num, parseBody, requireUser } from '@/lib/dal';
 import { createBookingSchema } from '@/lib/validation';
 import { ACTIVE_BOOKING_STATUSES } from '@/lib/constants';
+import { notify } from '@/lib/notify';
+
+const INCLUDE = { customer: true, worker: { include: { worker: true } }, review: true };
 
 function formatBooking(b) {
   return {
@@ -10,7 +13,7 @@ function formatBooking(b) {
     status: b.status,
     category: b.category,
     address: b.address,
-    rate: b.rate,
+    rate: num(b.rate),
     createdAt: b.createdAt,
     acceptedAt: b.acceptedAt,
     startedAt: b.startedAt,
@@ -20,7 +23,7 @@ function formatBooking(b) {
       id: b.worker.id,
       name: b.worker.name,
       phone: b.worker.phone,
-      pehchaanId: b.worker.workerProfile?.pehchaanId,
+      pehchaanId: b.worker.worker?.pehchaanId,
       latitude: b.worker.latitude,
       longitude: b.worker.longitude,
     },
@@ -39,12 +42,7 @@ export async function GET(request) {
     if (scope === 'active') where.status = { in: ACTIVE_BOOKING_STATUSES };
     if (scope === 'history') where.status = { notIn: ACTIVE_BOOKING_STATUSES };
 
-    const bookings = await prisma.booking.findMany({
-      where,
-      include: { customer: true, worker: { include: { workerProfile: true } }, review: true },
-      orderBy: { createdAt: 'desc' },
-      take: 50,
-    });
+    const bookings = await prisma.booking.findMany({ where, include: INCLUDE, orderBy: { createdAt: 'desc' }, take: 50 });
     return NextResponse.json(bookings.map(formatBooking));
   } catch (err) {
     console.error('Bookings list error:', err);
@@ -61,11 +59,8 @@ export async function POST(request) {
   if (!user.address) return jsonError('Add your address in My Profile before booking', 400);
 
   try {
-    const worker = await prisma.workerProfile.findUnique({
-      where: { userId: data.workerUserId },
-      include: { user: true },
-    });
-    if (!worker || worker.verificationStatus !== 'VERIFIED' || !worker.user.isActive) {
+    const worker = await prisma.worker.findUnique({ where: { userId: data.workerUserId }, include: { user: true } });
+    if (!worker || worker.verificationStatus !== 'VERIFIED' || !worker.user?.isActive) {
       return jsonError('Worker not found', 404);
     }
     if (!worker.isOnline) return jsonError('This worker is offline right now', 409);
@@ -77,14 +72,14 @@ export async function POST(request) {
 
     // Price is taken from the worker's profile, never from the client.
     const booking = await prisma.booking.create({
-      data: {
-        customerId: user.id,
-        workerId: worker.userId,
-        category: worker.category,
-        address: user.address,
-        rate: worker.dailyRate,
-      },
-      include: { customer: true, worker: { include: { workerProfile: true } }, review: true },
+      data: { customerId: user.id, workerId: worker.userId, category: worker.category, address: user.address, rate: worker.dailyRate },
+      include: INCLUDE,
+    });
+    await notify(worker.userId, {
+      type: 'BOOKING',
+      title: 'New job request',
+      message: `${user.name || 'A customer'} wants to book you for ${worker.category} work at ${user.address}.`,
+      priority: 'HIGH',
     });
     return NextResponse.json(formatBooking(booking), { status: 201 });
   } catch (err) {

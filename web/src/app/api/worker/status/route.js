@@ -9,13 +9,10 @@ export async function PATCH(request) {
   const { data, error: bodyError } = await parseBody(request, z.object({ isOnline: z.boolean() }));
   if (bodyError) return bodyError;
 
-  if (data.isOnline && user.workerProfile.verificationStatus !== 'VERIFIED') {
+  if (data.isOnline && user.worker?.verificationStatus !== 'VERIFIED') {
     return jsonError('You can go online once your Pehchaan ID is verified', 403);
   }
 
-  const profile = await prisma.workerProfile.update({
-    where: { userId: user.id },
-    data: { isOnline: data.isOnline },
-  });
-  return NextResponse.json({ isOnline: profile.isOnline });
+  const worker = await prisma.worker.update({ where: { userId: user.id }, data: { isOnline: data.isOnline } });
+  return NextResponse.json({ isOnline: worker.isOnline });
 }

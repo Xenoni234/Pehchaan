@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
-import { jsonError, requireUser } from '@/lib/dal';
+import { jsonError, num, requireUser } from '@/lib/dal';
 import { haversineMeters, hasCoords } from '@/lib/geo';
 import { CATEGORIES } from '@/lib/constants';
 
@@ -11,7 +11,7 @@ export async function GET(request) {
 
   try {
     const category = new URL(request.url).searchParams.get('category');
-    const workers = await prisma.workerProfile.findMany({
+    const workers = await prisma.worker.findMany({
       where: {
         verificationStatus: 'VERIFIED',
         isOnline: true,
@@ -25,9 +25,9 @@ export async function GET(request) {
       .map((w) => ({
         userId: w.userId,
         pehchaanId: w.pehchaanId,
-        name: w.user.name,
+        name: w.user.name || w.name,
         category: w.category,
-        dailyRate: w.dailyRate,
+        dailyRate: num(w.dailyRate),
         ratingAvg: w.ratingAvg,
         ratingCount: w.ratingCount,
         latitude: w.user.latitude,

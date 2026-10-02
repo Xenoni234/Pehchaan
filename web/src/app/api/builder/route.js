@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
-import { jsonError, requireUser } from '@/lib/dal';
+import { jsonError, num, requireUser } from '@/lib/dal';
+
+const ACTIVE_EMPLOYMENTS = { _count: { select: { employments: { where: { employmentStatus: 'ACTIVE' } } } } };
 
 // Dashboard data for the signed-in builder: their sites, contractors to hire, and contract requests.
 export async function GET() {
@@ -9,34 +11,34 @@ export async function GET() {
 
   try {
     const [sites, contractors, contracts] = await Promise.all([
-      prisma.site.findMany({
+      prisma.worksite.findMany({
         where: { builderId: user.id },
-        include: { contractor: true, _count: { select: { assignments: { where: { active: true } } } } },
+        include: { contractor: true, ...ACTIVE_EMPLOYMENTS },
         orderBy: { createdAt: 'desc' },
       }),
-      prisma.contractorProfile.findMany({
+      prisma.contractor.findMany({
         where: { user: { isActive: true } },
-        include: { sites: { include: { _count: { select: { assignments: { where: { active: true } } } } } } },
+        include: { worksites: { include: ACTIVE_EMPLOYMENTS } },
         orderBy: { ratingAvg: 'desc' },
       }),
       prisma.contractRequest.findMany({
         where: { builderId: user.id },
-        include: { site: true, contractor: true, review: true },
+        include: { worksite: true, contractor: true, review: true },
         orderBy: { createdAt: 'desc' },
       }),
     ]);
 
     return NextResponse.json({
-      companyName: user.builderProfile?.companyName || user.name,
+      companyName: user.builder?.companyName || user.name,
       sites: sites.map((s) => ({
         id: s.id,
         name: s.name,
-        location: s.location,
+        location: [s.city, s.state].filter(Boolean).join(', '),
         status: s.status,
-        dailyWage: s.dailyWage,
+        dailyWage: num(s.dailyWage),
         progressPercent: s.progressPercent,
         contractorName: s.contractor?.companyName || null,
-        workersCount: s._count.assignments,
+        workersCount: s._count.employments,
       })),
       contractors: contractors.map((c) => ({
         id: c.id,
@@ -44,13 +46,13 @@ export async function GET() {
         companyName: c.companyName,
         ratingAvg: c.ratingAvg,
         ratingCount: c.ratingCount,
-        activeSites: c.sites.filter((s) => s.status === 'ACTIVE').length,
-        workersCount: c.sites.reduce((sum, s) => sum + s._count.assignments, 0),
+        activeSites: c.worksites.filter((s) => s.status === 'ACTIVE').length,
+        workersCount: c.worksites.reduce((sum, s) => sum + s._count.employments, 0),
       })),
       contracts: contracts.map((c) => ({
         id: c.id,
         status: c.status,
-        siteName: c.site.name,
+        siteName: c.worksite.name,
         contractorName: c.contractor.companyName,
         createdAt: c.createdAt,
         review: c.review ? { rating: c.review.rating } : null,

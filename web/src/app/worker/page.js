@@ -62,10 +62,10 @@ export default function WorkerDashboard() {
     });
 
   const markAttendance = (site) =>
-    run(site.siteId, async () => {
+    run(site.employmentId, async () => {
       try {
         const coords = await getBrowserLocation();
-        const res = await api('/api/worker/attendance', { method: 'POST', body: { siteId: site.siteId, ...coords } });
+        const res = await api('/api/worker/attendance', { method: 'POST', body: { employmentId: site.employmentId, ...coords } });
         if (!res.ok) flash('error', res.error);
         else flash('success', `Attendance marked at ${site.name} (${res.data.distanceMeters} m from site).`);
       } catch (err) {
@@ -78,7 +78,7 @@ export default function WorkerDashboard() {
     run('payout', async () => {
       const res = await api('/api/worker/payouts', { method: 'POST' });
       if (!res.ok) flash('error', res.error);
-      else flash('success', `Payout of ${formatRupees(res.data.total)} requested from your contractor.`);
+      else flash('success', `Payout of ${formatRupees(res.data.total)} requested. Your contractor will see it in the portal.`);
       dash.reload();
     });
 
@@ -105,6 +105,7 @@ export default function WorkerDashboard() {
           </p>
         </div>
         <div className="row">
+          <a href="/api/auth/portal" className="btn btn-outline">🪪 Open Portal</a>
           <button onClick={() => setShowProfile(true)} className="btn btn-outline" disabled={!profile.data}>👤 My Profile</button>
           <div className="tabs" style={{ marginBottom: 0, minWidth: 240 }}>
             <button className={`tab ${isSelfDay ? 'active' : ''}`} onClick={() => setIsSelfDay(true)}>Self Day</button>
@@ -231,25 +232,29 @@ export default function WorkerDashboard() {
         <div className="grid grid-cols-2">
           <section className="glass card">
             <h2 className="section-title">Site Day Mode 🏢</h2>
-            {dash.data.sites.length === 0 && <p className="muted">No active site assignments. A contractor can assign you using your Pehchaan ID.</p>}
+            {dash.data.sites.length === 0 && <p className="muted">No active site assignments. A contractor can add you to their workforce from the Pehchaan portal.</p>}
             <div className="stack">
               {dash.data.sites.map((s) => (
-                <div key={s.siteId} className="glass card-sm">
+                <div key={s.employmentId} className="glass card-sm">
                   <div className="row-between">
                     <div>
                       <h3 style={{ fontSize: '1.2rem' }}>{s.name}</h3>
-                      <p className="muted">{s.location} · {s.contractorName} · {formatRupees(s.dailyWage)}/day</p>
+                      <p className="muted">{s.roleTitle} · {s.location} · {s.contractorName} · {formatRupees(s.dailyWage)}/day</p>
                     </div>
                     <button className="link-btn" onClick={() => setMapSite(s)}>🔍 Enlarge map</button>
                   </div>
-                  <div style={{ margin: '0.75rem 0' }}>
-                    <DynamicMap markers={[{ position: [s.latitude, s.longitude], label: s.name }]} radius={ATTENDANCE_RADIUS_M} height="180px" />
-                  </div>
+                  {s.latitude !== null && (
+                    <div style={{ margin: '0.75rem 0' }}>
+                      <DynamicMap markers={[{ position: [s.latitude, s.longitude], label: s.name }]} radius={ATTENDANCE_RADIUS_M} height="180px" />
+                    </div>
+                  )}
                   {s.markedToday ? (
                     <div className="alert alert-success" style={{ margin: 0 }}>✔ Attendance marked for today</div>
+                  ) : s.latitude === null ? (
+                    <p className="muted">This site has no GPS location; your contractor marks attendance in the portal.</p>
                   ) : (
-                    <button className="btn btn-primary" style={{ width: '100%' }} disabled={busy === s.siteId} onClick={() => markAttendance(s)}>
-                      {busy === s.siteId ? 'Checking location…' : 'Mark Attendance (GPS Verified)'}
+                    <button className="btn btn-primary" style={{ width: '100%' }} disabled={busy === s.employmentId} onClick={() => markAttendance(s)}>
+                      {busy === s.employmentId ? 'Checking location…' : 'Mark Attendance (GPS Verified)'}
                     </button>
                   )}
                 </div>

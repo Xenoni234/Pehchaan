@@ -3,6 +3,7 @@ import { Outlet, useNavigate, useLocation } from "react-router-dom"
 import { Icon, Logo } from "../components/AppUI"
 import { contractorNavigation } from "../data/mockData"
 import { contractorService, ContractorProfileResponse } from "../data/services/contractorService"
+import { useAuth, WEB_URL } from "../auth/AuthProvider"
 
 export type ContractorContextType = {
   notify: (message: string) => void
@@ -20,6 +21,7 @@ export default function ContractorLayout() {
     ? "Overview" 
     : contractorNavigation.find(n => n.label.replace(/\s+/g, '-').toLowerCase() === routeEnd)?.label || "Overview"
   
+  const { signOut } = useAuth()
   const [toast, setToast] = useState("")
   const [mobileMenu, setMobileMenu] = useState(false)
   const [profile, setProfile] = useState<ContractorProfileResponse | null>(null)
@@ -70,7 +72,17 @@ export default function ContractorLayout() {
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <button className="sidebar-profile">
+          <a className="nav-item" href={WEB_URL + "/contractor"}>
+            <Icon name="arrow" size={18} /> Builder hire requests
+          </a>
+          <button
+            className="sidebar-profile"
+            title="Log out"
+            onClick={async () => {
+              await signOut()
+              navigate("/login", { replace: true })
+            }}
+          >
             <span style={{ paddingLeft: '8px' }}>
               <strong>{profile?.companyName || "Contractor Name"}</strong>
               <small>Contractor account</small>

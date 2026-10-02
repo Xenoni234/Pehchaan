@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { Outlet, useNavigate, useLocation } from "react-router-dom"
 import { Icon, Logo } from "../components/AppUI"
 import { navigation, portrait } from "../data/mockData"
+import { useAuth, WEB_URL } from "../auth/AuthProvider"
 
 export type WorkerContextType = {
   setModal: (modal: string | null) => void
@@ -17,6 +18,7 @@ export type WorkerContextType = {
 
 export default function WorkerLayout() {
   const navigate = useNavigate()
+  const { signOut } = useAuth()
   const location = useLocation()
   const page = navigation.find(n => n.label.replace(/\s+/g, '').toLowerCase() === location.pathname.split('/').pop()?.toLowerCase())?.label || "Overview"
   
@@ -161,6 +163,9 @@ export default function WorkerLayout() {
               build our nation.
             </p>
           </div>
+          <a className="nav-item" href={WEB_URL + "/worker"}>
+            <Icon name="opportunity" size={18} /> Gigs & GPS check-in
+          </a>
           <button
             className="nav-item"
             onClick={() => setModal("Pehchaan support")}
@@ -169,9 +174,10 @@ export default function WorkerLayout() {
           </button>
           <button
             className="sidebar-profile"
-            onClick={() => {
-              setAuthStep(0)
-              setModal("Sign in to Pehchaan")
+            title="Log out"
+            onClick={async () => {
+              await signOut()
+              navigate("/login", { replace: true })
             }}
           >
             <img src={portrait} alt="" />

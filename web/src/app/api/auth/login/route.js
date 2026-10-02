@@ -1,24 +1,26 @@
 import { NextResponse } from 'next/server';
-import bcrypt from 'bcryptjs';
 import prisma from '@/lib/prisma';
-import { createSession } from '@/lib/session';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { jsonError, parseBody, publicUser } from '@/lib/dal';
 import { loginSchema } from '@/lib/validation';
-import { ROLE_HOME } from '@/lib/constants';
+import { loginDestinations } from '@/lib/auth-handoff';
 
 export async function POST(request) {
   const { data, error } = await parseBody(request, loginSchema);
   if (error) return error;
 
-  try {
-    const user = await prisma.user.findUnique({ where: { phone: data.phone } });
-    const valid = user?.passwordHash && user.isActive && (await bcrypt.compare(data.password, user.passwordHash));
-    if (!valid) return jsonError('Incorrect phone number or password', 401);
+  const supabase = await createSupabaseServerClient();
+  const { data: signedIn, error: signInError } = await supabase.auth.signInWithPassword({
+    email: data.email,
+    password: data.password,
+  });
+  if (signInError) return jsonError('Incorrect email or password', 401);
 
-    await createSession(user);
-    return NextResponse.json({ user: publicUser(user), redirectTo: ROLE_HOME[user.role] });
-  } catch (err) {
-    console.error('Login error:', err);
-    return jsonError('Login failed', 500);
+  const user = await prisma.user.findUnique({ where: { id: signedIn.user.id } });
+  if (!user || !user.isActive) {
+    await supabase.auth.signOut();
+    return jsonError('This account is not set up for Pehchaan. Please contact support.', 403);
   }
+
+  return NextResponse.json({ user: publicUser(user), ...loginDestinations(user.role) });
 }

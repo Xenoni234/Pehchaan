@@ -34,9 +34,10 @@ public class WorkerWageService {
                     Employment emp = w.getEmployment();
                     return new WageRecordResponse(
                             w.getId(),
-                            emp.getJob().getWorksite().getContractor().getCompanyName(),
-                            emp.getJob().getWorksite().getName(),
-                            emp.getJob().getTitle(),
+                            // job is optional (V2 schema); the employment itself always has a site and contractor.
+                            emp.getContractor().getCompanyName(),
+                            emp.getWorksite().getName(),
+                            emp.getJob() != null ? emp.getJob().getTitle() : emp.getRoleTitle(),
                             w.getPeriodStart(),
                             w.getPeriodEnd(),
                             w.getDaysWorked(),

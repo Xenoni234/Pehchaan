@@ -3,7 +3,8 @@ import prisma from '@/lib/prisma';
 import { jsonError, parseBody, requireUser } from '@/lib/dal';
 import { contractActionSchema } from '@/lib/validation';
 
-// Contractor accepts or rejects a builder's hire request.
+// Contractor accepts or rejects a builder's hire request. Accepting makes the worksite theirs,
+// so it shows up in the worker portal's Worksites screen.
 export async function PATCH(request, { params }) {
   const { user, error } = await requireUser(['CONTRACTOR']);
   if (error) return error;
@@ -12,8 +13,8 @@ export async function PATCH(request, { params }) {
 
   try {
     const { id } = await params;
-    const contract = await prisma.contractRequest.findUnique({ where: { id }, include: { site: true } });
-    if (!contract || contract.contractorId !== user.contractorProfile.id) return jsonError('Contract not found', 404);
+    const contract = await prisma.contractRequest.findUnique({ where: { id }, include: { worksite: true } });
+    if (!contract || contract.contractorId !== user.contractor?.id) return jsonError('Contract not found', 404);
     if (contract.status !== 'PENDING') return jsonError(`This request is already ${contract.status.toLowerCase()}`, 409);
 
     if (data.action === 'REJECT') {
@@ -21,16 +22,15 @@ export async function PATCH(request, { params }) {
       return NextResponse.json({ status: 'REJECTED' });
     }
 
-    if (contract.site.contractorId && contract.site.contractorId !== contract.contractorId) {
+    if (contract.worksite.contractorId && contract.worksite.contractorId !== contract.contractorId) {
       return jsonError('This site already has a contractor', 409);
     }
 
     await prisma.$transaction([
       prisma.contractRequest.update({ where: { id }, data: { status: 'ACCEPTED' } }),
-      prisma.site.update({ where: { id: contract.siteId }, data: { contractorId: contract.contractorId } }),
-      // Other pending requests for the same site are no longer needed.
+      prisma.worksite.update({ where: { id: contract.worksiteId }, data: { contractorId: contract.contractorId } }),
       prisma.contractRequest.updateMany({
-        where: { siteId: contract.siteId, status: 'PENDING', id: { not: id } },
+        where: { worksiteId: contract.worksiteId, status: 'PENDING', id: { not: id } },
         data: { status: 'REJECTED' },
       }),
     ]);

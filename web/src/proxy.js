@@ -1,36 +1,55 @@
 import { NextResponse } from 'next/server';
-import { decrypt } from '@/lib/session-token';
-import { ROLE_HOME, SESSION_COOKIE } from '@/lib/constants';
+import { createServerClient } from '@supabase/ssr';
+import { ROLE_HOME } from '@/lib/constants';
 
-// Optimistic, cookie-only checks. Pages and API routes still verify the user against the database.
+// Refreshes the Supabase session cookies and does optimistic, role-based redirects.
+// Pages and API routes still verify the user against the database.
 const DASHBOARD_ROLE = Object.fromEntries(Object.entries(ROLE_HOME).map(([role, path]) => [path, role]));
 
 export async function proxy(request) {
-  const { pathname, search } = request.nextUrl;
-  const session = await decrypt(request.cookies.get(SESSION_COOKIE)?.value);
+  let response = NextResponse.next({ request });
 
+  const supabase = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
+    cookies: {
+      getAll() {
+        return request.cookies.getAll();
+      },
+      setAll(cookiesToSet) {
+        cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
+        response = NextResponse.next({ request });
+        cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+      },
+    },
+  });
+
+  const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims;
+  const role = claims?.app_metadata?.role;
+
+  // Redirects must carry any refreshed auth cookies along.
+  const redirect = (path) => {
+    const res = NextResponse.redirect(new URL(path, request.nextUrl));
+    response.cookies.getAll().forEach((cookie) => res.cookies.set(cookie));
+    return res;
+  };
+
+  const { pathname, search } = request.nextUrl;
   const dashboard = Object.keys(DASHBOARD_ROLE).find(
     (path) => pathname === path || pathname.startsWith(`${path}/`)
   );
 
   if (dashboard) {
-    if (!session?.userId) {
-      const url = new URL('/auth', request.nextUrl);
-      url.searchParams.set('next', pathname + search);
-      return NextResponse.redirect(url);
-    }
-    if (DASHBOARD_ROLE[dashboard] !== session.role) {
-      return NextResponse.redirect(new URL(ROLE_HOME[session.role] || '/', request.nextUrl));
-    }
+    if (!claims) return redirect(`/auth?next=${encodeURIComponent(pathname + search)}`);
+    if (DASHBOARD_ROLE[dashboard] !== role) return redirect(ROLE_HOME[role] || '/');
   }
 
-  if (pathname === '/auth' && session?.userId && ROLE_HOME[session.role]) {
-    return NextResponse.redirect(new URL(ROLE_HOME[session.role], request.nextUrl));
+  if (pathname === '/auth' && claims && ROLE_HOME[role]) {
+    return redirect(ROLE_HOME[role]);
   }
 
-  return NextResponse.next();
+  return response;
 }
 
 export const config = {
-  matcher: ['/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:png|svg|ico)$).*)'],
+  matcher: ['/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:png|svg|ico|jpg|jpeg|webp)$).*)'],
 };

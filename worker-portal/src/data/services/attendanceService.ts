@@ -15,6 +15,6 @@ export interface AttendanceListResponse {
 
 export const AttendanceService = {
   getMyAttendance: async (): Promise<AttendanceListResponse> => {
-    return fetchWithAuth('/api/v1/workers/me/attendance')
+    return fetchWithAuth('/workers/me/attendance')
   }
 }

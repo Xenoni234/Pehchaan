@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import prisma from '@/lib/prisma';
 import { jsonError, parseBody, requireUser } from '@/lib/dal';
 import { reviewSchema } from '@/lib/validation';
 import { applyRating } from '@/lib/ratings';
+import { notify } from '@/lib/notify';
 
 // Public reviews for a worker or contractor: ?userId=
 export async function GET(request) {
@@ -10,7 +12,7 @@ export async function GET(request) {
   if (error) return error;
 
   const userId = new URL(request.url).searchParams.get('userId');
-  if (!userId) return jsonError('userId is required', 400);
+  if (!z.uuid().safeParse(userId).success) return jsonError('A valid userId is required', 400);
 
   const reviews = await prisma.review.findMany({
     where: { revieweeId: userId },
@@ -48,6 +50,7 @@ export async function POST(request) {
         return jsonError('You can rate a contractor once they accept the contract', 409);
       }
       if (contract.review) return jsonError('You have already rated this contract', 409);
+      if (!contract.contractor.userId) return jsonError('This contractor has no account to rate', 409);
       revieweeId = contract.contractor.userId;
     }
 
@@ -65,6 +68,11 @@ export async function POST(request) {
       });
       await applyRating(tx, reviewee, data.rating);
       return created;
+    });
+    await notify(revieweeId, {
+      type: 'REVIEW',
+      title: `You received a ${data.rating}★ rating`,
+      message: data.comment ? `${user.name}: “${data.comment}”` : `${user.name} rated your work.`,
     });
 
     return NextResponse.json({ id: review.id }, { status: 201 });

@@ -39,8 +39,9 @@ public class WorkerEmploymentService {
                         e.getContractor().getCompanyName(),
                         e.getWorksite().getCity(),
                         e.getRoleTitle(),
-                        e.getJob() != null ? e.getJob().getWageAmount() : null,
-                        e.getJob() != null ? e.getJob().getWageType() : null,
+                        // Assignments made without a job (e.g. from the web app) carry a daily wage of their own.
+                        e.getJob() != null ? e.getJob().getWageAmount() : e.getWage(),
+                        e.getJob() != null ? e.getJob().getWageType() : (e.getWage() != null ? "DAILY" : null),
                         e.getStartDate(),
                         e.getEndDate(),
                         e.getEmploymentStatus()

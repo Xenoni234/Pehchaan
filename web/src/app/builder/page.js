@@ -12,7 +12,7 @@ import { RatingText } from '@/components/StarRating';
 const CONTRACT_BADGE = { PENDING: 'badge-amber', ACCEPTED: 'badge-green', REJECTED: 'badge-red', COMPLETED: 'badge-blue' };
 
 function NewSiteModal({ onClose, onCreated }) {
-  const [form, setForm] = useState({ name: '', location: '', latitude: '', longitude: '', dailyWage: 650 });
+  const [form, setForm] = useState({ name: '', city: '', state: 'Maharashtra', latitude: '', longitude: '', dailyWage: 650 });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
@@ -31,7 +31,7 @@ function NewSiteModal({ onClose, onCreated }) {
     setSaving(true);
     const res = await api('/api/builder/sites', {
       method: 'POST',
-      body: { name: form.name, location: form.location, latitude: Number(form.latitude), longitude: Number(form.longitude), dailyWage: Number(form.dailyWage) },
+      body: { name: form.name, city: form.city, state: form.state, latitude: Number(form.latitude), longitude: Number(form.longitude), dailyWage: Number(form.dailyWage) },
     });
     setSaving(false);
     if (!res.ok) {
@@ -49,9 +49,15 @@ function NewSiteModal({ onClose, onCreated }) {
           <label className="label" htmlFor="s-name">Project name</label>
           <input id="s-name" className="input" required minLength={2} value={form.name} onChange={set('name')} />
         </div>
-        <div>
-          <label className="label" htmlFor="s-loc">Area / address</label>
-          <input id="s-loc" className="input" required minLength={2} placeholder="e.g. Andheri East, Mumbai" value={form.location} onChange={set('location')} />
+        <div className="row" style={{ alignItems: 'flex-start' }}>
+          <div style={{ flex: 1, minWidth: 140 }}>
+            <label className="label" htmlFor="s-city">Area / city</label>
+            <input id="s-city" className="input" required minLength={2} placeholder="e.g. Andheri, Mumbai" value={form.city} onChange={set('city')} />
+          </div>
+          <div style={{ flex: 1, minWidth: 140 }}>
+            <label className="label" htmlFor="s-state">State</label>
+            <input id="s-state" className="input" required minLength={2} value={form.state} onChange={set('state')} />
+          </div>
         </div>
         <div className="row" style={{ alignItems: 'flex-end' }}>
           <div style={{ flex: 1, minWidth: 110 }}>

@@ -1,23 +1,27 @@
+// Demo data for the shared Supabase database. Safe to run repeatedly:
+// it NEVER deletes anything and only creates what is missing.
+// Every demo login uses an @pehchaan-demo.example.com email, so rollback/delete_demo_auth_users.mjs
+// can remove them cleanly.
 const crypto = require('node:crypto');
-const bcrypt = require('bcryptjs');
+const { createClient } = require('@supabase/supabase-js');
 const { PrismaClient } = require('@prisma/client');
 
 const prisma = new PrismaClient();
-
-// Every demo account uses this password (OTP login also works in dev mode).
 const DEMO_PASSWORD = 'pehchaan123';
+const DOMAIN = 'pehchaan-demo.example.com';
 
-function hashAadhaar(aadhaar) {
-  return crypto
-    .createHmac('sha256', process.env.AADHAAR_SECRET || process.env.SESSION_SECRET || '')
-    .update(aadhaar)
-    .digest('hex');
+for (const key of ['NEXT_PUBLIC_SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'AADHAAR_SECRET']) {
+  if (!process.env[key]) throw new Error(`Set ${key} in web/.env before seeding`);
 }
+const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, {
+  auth: { autoRefreshToken: false, persistSession: false },
+});
 
-function daysAgo(n) {
+const hashAadhaar = (a) => crypto.createHmac('sha256', process.env.AADHAAR_SECRET).update(a).digest('hex');
+const daysAgo = (n) => {
   const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(Date.now() - n * 86400000));
   return new Date(`${ymd}T00:00:00.000Z`);
-}
+};
 
 const AREAS = {
   Andheri: [19.1197, 72.8468],
@@ -28,297 +32,239 @@ const AREAS = {
   Goregaon: [19.1663, 72.8526],
   Kurla: [19.0726, 72.8845],
   Malad: [19.1874, 72.8484],
-  Borivali: [19.2307, 72.8567],
-  'Vile Parle': [19.0968, 72.8517],
 };
 
-async function main() {
-  if (!process.env.SESSION_SECRET) {
-    throw new Error('Set SESSION_SECRET in .env before seeding (it is used to hash Aadhaar numbers).');
+async function allAuthUsers() {
+  const users = [];
+  for (let page = 1; ; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 200 });
+    if (error) throw error;
+    users.push(...data.users);
+    if (data.users.length < 200) return users;
   }
+}
 
-  console.log('Clearing old data...');
-  await prisma.review.deleteMany();
-  await prisma.siteAttendance.deleteMany();
-  await prisma.payout.deleteMany();
-  await prisma.booking.deleteMany();
-  await prisma.contractRequest.deleteMany();
-  await prisma.siteAssignment.deleteMany();
-  await prisma.site.deleteMany();
-  await prisma.workerProfile.deleteMany();
-  await prisma.contractorProfile.deleteMany();
-  await prisma.builderProfile.deleteMany();
-  await prisma.otpCode.deleteMany();
-  await prisma.user.deleteMany();
-
-  const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
-
-  console.log('Seeding Mumbai demo data...');
-
-  // Admin
-  await prisma.user.create({
-    data: { name: 'Pehchaan Admin', phone: '9999999999', role: 'ADMIN', passwordHash },
+/** Ensures an auth user + `users` row exist; returns the users row. */
+async function ensureAccount(existing, { email, name, phone, role, address, area }) {
+  let authUser = existing.find((u) => u.email === email);
+  if (!authUser) {
+    const { data, error } = await admin.auth.admin.createUser({
+      email,
+      password: DEMO_PASSWORD,
+      email_confirm: true,
+      app_metadata: { role },
+      user_metadata: { name },
+    });
+    if (error) throw new Error(`${email}: ${error.message}`);
+    authUser = data.user;
+  }
+  const [latitude, longitude] = area ? AREAS[area] : [null, null];
+  return prisma.user.upsert({
+    where: { id: authUser.id },
+    create: { id: authUser.id, role, name, email, phone, address, latitude, longitude },
+    update: {},
   });
+}
 
-  // Builders
-  const buildersData = [
-    { name: 'Lodha Group', phone: '9000000001' },
-    { name: 'Oberoi Realty', phone: '9000000002' },
-    { name: 'Godrej Properties', phone: '9000000003' },
-    { name: 'Hiranandani Developers', phone: '9000000004' },
-    { name: 'Rustomjee Builders', phone: '9000000005' },
-  ];
+async function main() {
+  const existing = await allAuthUsers();
+
+  // 1. Teammate's pre-existing accounts: copy their role into app_metadata so web + portal routing work.
+  const legacy = await prisma.user.findMany({ where: { email: { not: { endsWith: `@${DOMAIN}` } } } });
+  for (const u of legacy) {
+    const authUser = existing.find((a) => a.id === u.id);
+    if (authUser && authUser.app_metadata?.role !== u.role) {
+      await admin.auth.admin.updateUserById(u.id, { app_metadata: { ...authUser.app_metadata, role: u.role } });
+      console.log(`Set app_metadata.role=${u.role} on ${authUser.email}`);
+    }
+  }
+
+  // 2. Demo accounts.
+  const e = (local) => `${local}@${DOMAIN}`;
+  await ensureAccount(existing, { email: e('admin'), name: 'Pehchaan Admin', phone: '9999999999', role: 'ADMIN' });
+
   const builders = [];
-  for (const b of buildersData) {
-    builders.push(
-      await prisma.user.create({
-        data: { name: b.name, phone: b.phone, role: 'BUILDER', passwordHash, builderProfile: { create: { companyName: b.name } } },
-      })
-    );
+  for (const [i, b] of [
+    ['lodha', 'Lodha Group'],
+    ['oberoi', 'Oberoi Realty'],
+    ['godrej', 'Godrej Properties'],
+  ].entries()) {
+    const u = await ensureAccount(existing, { email: e(`${b[0]}.builder`), name: b[1], phone: `900000000${i + 1}`, role: 'BUILDER' });
+    await prisma.builder.upsert({ where: { userId: u.id }, create: { userId: u.id, companyName: b[1] }, update: {} });
+    builders.push(u);
   }
 
-  // Contractors
-  const contractorsData = [
-    { name: 'Manish Mehta', phone: '8000000001', company: 'Mehta Enterprises' },
-    { name: 'Sanjay Gupta', phone: '8000000002', company: 'Gupta Constructions' },
-    { name: 'Vinod Sharma', phone: '8000000003', company: 'Sharma Buildcon' },
-    { name: 'Rajesh Chheda', phone: '8000000004', company: 'Chheda Infra' },
-    { name: 'Prakash Jain', phone: '8000000005', company: 'Jain Associates' },
-  ];
   const contractors = [];
-  for (const c of contractorsData) {
-    contractors.push(
-      await prisma.user.create({
-        data: {
-          name: c.name,
-          phone: c.phone,
-          role: 'CONTRACTOR',
-          passwordHash,
-          contractorProfile: { create: { companyName: c.company } },
-        },
-        include: { contractorProfile: true },
+  for (const [i, c] of [
+    ['manish', 'Manish Mehta', 'Mehta Enterprises'],
+    ['sanjay', 'Sanjay Gupta', 'Gupta Constructions'],
+    ['vinod', 'Vinod Sharma', 'Sharma Buildcon'],
+  ].entries()) {
+    const u = await ensureAccount(existing, { email: e(`${c[0]}.contractor`), name: c[1], phone: `800000000${i + 1}`, role: 'CONTRACTOR' });
+    const profile = await prisma.contractor.upsert({ where: { userId: u.id }, create: { userId: u.id, companyName: c[2] }, update: {} });
+    contractors.push({ user: u, profile });
+  }
+
+  const workersData = [
+    ['ramesh', 'Ramesh Kumar', 'Electrician', 600, 'Andheri'],
+    ['suresh', 'Suresh Singh', 'Plumber', 500, 'Bandra'],
+    ['amit', 'Amit Sharma', 'Carpenter', 700, 'Powai'],
+    ['vijay', 'Vijay Naik', 'Naka Worker', 400, 'Dadar'],
+    ['bablu', 'Bablu Yadav', 'Mason', 650, 'Goregaon'],
+    ['salim', 'Salim Shaikh', 'Painter', 550, 'Kurla'],
+    ['raju', 'Raju Verma', 'Naka Worker', 450, 'Malad', true],
+    ['mukesh', 'Mukesh Paswan', 'Carpenter', 750, 'Andheri', true],
+  ];
+  const workers = [];
+  for (const [i, [local, name, category, rate, area, pending]] of workersData.entries()) {
+    const phone = `70000000${String(i + 1).padStart(2, '0')}`;
+    const u = await ensureAccount(existing, {
+      email: e(`${local}.worker`), name, phone, role: 'WORKER', address: `${area}, Mumbai`, area,
+    });
+    // Nudge workers off the exact area centre so they don't overlap customers on the map.
+    await prisma.user.update({ where: { id: u.id }, data: { latitude: AREAS[area][0] + 0.004, longitude: AREAS[area][1] - 0.003 } });
+    const aadhaar = String(234500000000 + i * 7919);
+    const profile = await prisma.worker.upsert({
+      where: { userId: u.id },
+      create: {
+        userId: u.id,
+        name,
+        phone,
+        email: u.email,
+        address: `${area}, Mumbai`,
+        city: 'Mumbai',
+        state: 'Maharashtra',
+        pehchaanId: pending ? null : `PEH-MH-DEMO${String(i + 1).padStart(2, '0')}`,
+        verificationStatus: pending ? 'PENDING' : 'VERIFIED',
+        verifiedAt: pending ? null : new Date(),
+        aadhaarHash: hashAadhaar(aadhaar),
+        aadhaarLast4: aadhaar.slice(-4),
+        category,
+        dailyRate: rate,
+        isOnline: !pending,
+      },
+      update: {},
+    });
+    workers.push({ user: u, profile });
+  }
+
+  const customers = [];
+  for (const [i, [local, name, area]] of [
+    ['anjali', 'Anjali Deshmukh', 'Andheri'],
+    ['rohan', 'Rohan Kadam', 'Bandra'],
+    ['priya', 'Priya Patil', 'Dadar'],
+  ].entries()) {
+    customers.push(
+      await ensureAccount(existing, {
+        email: e(`${local}.customer`), name, phone: `600000000${i + 1}`, role: 'CUSTOMER', address: `Flat 12, ${area}, Mumbai`, area,
       })
     );
   }
 
-  // Sites: the first four already have an accepted contractor; the last two are open for hiring.
+  // 3. Sites, contracts, assignments, attendance, bookings and reviews — only on first run.
+  if (await prisma.worksite.count({ where: { builderId: builders[0].id } })) {
+    console.log('Demo sites already exist — skipping site and booking data.');
+    return;
+  }
+
   const sitesData = [
-    { area: 'Andheri', name: 'Andheri Heights Phase 1', builder: 0, contractor: 0, wage: 650, progress: 45 },
-    { area: 'Powai', name: 'Powai Lakeside Towers', builder: 3, contractor: 1, wage: 700, progress: 62 },
-    { area: 'Worli', name: 'Worli Sea View', builder: 1, contractor: 2, wage: 750, progress: 30 },
-    { area: 'Goregaon', name: 'Goregaon Greens', builder: 2, contractor: 3, wage: 600, progress: 78 },
-    { area: 'Kurla', name: 'Kurla Central Mall', builder: 0, contractor: null, wage: 650, progress: 5 },
-    { area: 'Malad', name: 'Malad Residency', builder: 4, contractor: null, wage: 620, progress: 0 },
+    { builder: 0, contractor: 0, name: 'Andheri Heights Phase 1', area: 'Andheri', wage: 650, progress: 45 },
+    { builder: 1, contractor: 1, name: 'Powai Lakeside Towers', area: 'Powai', wage: 700, progress: 62 },
+    { builder: 2, contractor: 2, name: 'Worli Sea View', area: 'Worli', wage: 750, progress: 30 },
+    { builder: 0, contractor: null, name: 'Kurla Central Mall', area: 'Kurla', wage: 650, progress: 5 },
   ];
   const sites = [];
   for (const s of sitesData) {
     const [latitude, longitude] = AREAS[s.area];
-    const site = await prisma.site.create({
+    const site = await prisma.worksite.create({
       data: {
-        name: s.name,
-        location: `${s.area}, Mumbai`,
-        latitude,
-        longitude,
-        dailyWage: s.wage,
-        progressPercent: s.progress,
+        name: s.name, city: `${s.area}, Mumbai`, state: 'Maharashtra', latitude, longitude,
+        dailyWage: s.wage, progressPercent: s.progress, status: 'ACTIVE',
         builderId: builders[s.builder].id,
-        contractorId: s.contractor === null ? null : contractors[s.contractor].contractorProfile.id,
+        contractorId: s.contractor === null ? null : contractors[s.contractor].profile.id,
       },
     });
-    sites.push(site);
+    sites.push({ ...s, site });
     if (s.contractor !== null) {
       await prisma.contractRequest.create({
-        data: {
-          builderId: builders[s.builder].id,
-          contractorId: contractors[s.contractor].contractorProfile.id,
-          siteId: site.id,
-          status: 'ACCEPTED',
-        },
+        data: { builderId: builders[s.builder].id, contractorId: contractors[s.contractor].profile.id, worksiteId: site.id, status: 'ACCEPTED' },
       });
     }
   }
-  // A pending hire request so the contractor dashboard has something to act on.
   await prisma.contractRequest.create({
     data: {
-      builderId: builders[0].id,
-      contractorId: contractors[0].contractorProfile.id,
-      siteId: sites[4].id,
+      builderId: builders[0].id, contractorId: contractors[0].profile.id, worksiteId: sites[3].site.id,
       message: 'Need a team of 20 for foundation work starting next week.',
     },
   });
 
-  // Workers: the last two are awaiting admin verification.
-  const workersData = [
-    { name: 'Ramesh Kumar', phone: '7000000001', category: 'Electrician', rate: 600, area: 'Andheri' },
-    { name: 'Suresh Singh', phone: '7000000002', category: 'Plumber', rate: 500, area: 'Bandra' },
-    { name: 'Amit Sharma', phone: '7000000003', category: 'Carpenter', rate: 700, area: 'Powai' },
-    { name: 'Vijay Naik', phone: '7000000004', category: 'Naka Worker', rate: 400, area: 'Dadar' },
-    { name: 'Bablu Yadav', phone: '7000000005', category: 'Mason', rate: 650, area: 'Goregaon' },
-    { name: 'Salim Shaikh', phone: '7000000006', category: 'Painter', rate: 550, area: 'Kurla' },
-    { name: 'Deepak Gupta', phone: '7000000007', category: 'Plumber', rate: 500, area: 'Vile Parle' },
-    { name: 'Prakash Jha', phone: '7000000008', category: 'Electrician', rate: 600, area: 'Worli' },
-    { name: 'Raju Verma', phone: '7000000009', category: 'Naka Worker', rate: 450, area: 'Malad', pending: true },
-    { name: 'Mukesh Paswan', phone: '7000000010', category: 'Carpenter', rate: 750, area: 'Borivali', pending: true },
-  ];
-  const workers = [];
-  for (let i = 0; i < workersData.length; i++) {
-    const w = workersData[i];
-    const [lat, lng] = AREAS[w.area];
-    const aadhaar = String(234500000000 + i * 7919);
-    workers.push(
-      await prisma.user.create({
-        data: {
-          name: w.name,
-          phone: w.phone,
-          role: 'WORKER',
-          passwordHash,
-          address: `${w.area}, Mumbai`,
-          latitude: lat + 0.004,
-          longitude: lng - 0.003,
-          workerProfile: {
-            create: {
-              pehchaanId: w.pending ? null : `PCH-${String(1001 + i)}`,
-              verificationStatus: w.pending ? 'PENDING' : 'VERIFIED',
-              verifiedAt: w.pending ? null : new Date(),
-              aadhaarHash: hashAadhaar(aadhaar),
-              aadhaarLast4: aadhaar.slice(-4),
-              category: w.category,
-              dailyRate: w.rate,
-              isOnline: !w.pending,
-            },
-          },
-        },
-        include: { workerProfile: true },
-      })
-    );
-  }
-
-  // Site assignments for workers 0–4, with a few past attendance days (unpaid) for the payout demo.
-  for (let i = 0; i < 5; i++) {
-    const site = sites[i % 4];
-    await prisma.siteAssignment.create({ data: { siteId: site.id, workerId: workers[i].workerProfile.id } });
+  // Workers 0–3 are employed on the three contracted sites, with 3 unpaid attendance days each.
+  for (let i = 0; i < 4; i++) {
+    const s = sites[i % 3];
+    const employment = await prisma.employment.create({
+      data: {
+        workerId: workers[i].profile.id,
+        contractorId: contractors[s.contractor].profile.id,
+        worksiteId: s.site.id,
+        roleTitle: workers[i].profile.category,
+        startDate: daysAgo(10),
+        employmentStatus: 'ACTIVE',
+        verificationStatus: 'VERIFIED',
+        wage: s.wage,
+      },
+    });
     for (let d = 1; d <= 3; d++) {
-      await prisma.siteAttendance.create({
+      await prisma.attendance.create({
         data: {
-          siteId: site.id,
-          workerId: workers[i].workerProfile.id,
-          date: daysAgo(d),
-          checkInLat: site.latitude,
-          checkInLng: site.longitude,
-          distanceMeters: 40,
+          employmentId: employment.id, attendanceDate: daysAgo(d), checkIn: daysAgo(d), status: 'PRESENT',
+          checkInLat: s.site.latitude, checkInLng: s.site.longitude, distanceMeters: 40,
         },
       });
     }
   }
 
-  // Customers
-  const customersData = [
-    { name: 'Anjali Deshmukh', phone: '6000000001', area: 'Andheri' },
-    { name: 'Rohan Kadam', phone: '6000000002', area: 'Bandra' },
-    { name: 'Priya Patil', phone: '6000000003', area: 'Dadar' },
-    { name: 'Vikram Sawant', phone: '6000000004', area: 'Powai' },
-    { name: 'Sneha Joshi', phone: '6000000005', area: 'Kurla' },
-  ];
-  const customers = [];
-  for (const c of customersData) {
-    const [latitude, longitude] = AREAS[c.area];
-    customers.push(
-      await prisma.user.create({
-        data: {
-          name: c.name,
-          phone: c.phone,
-          role: 'CUSTOMER',
-          passwordHash,
-          address: `Flat 12, ${c.area}, Mumbai`,
-          latitude,
-          longitude,
-        },
-      })
-    );
-  }
-
-  // Past completed bookings with reviews, so ratings are real averages.
+  // Completed bookings with reviews, so ratings are real averages.
   const pastJobs = [
-    { customer: 0, worker: 0, rating: 5, comment: 'Fixed the wiring quickly. Very professional.' },
-    { customer: 1, worker: 0, rating: 4, comment: 'Good work, came a little late.' },
-    { customer: 2, worker: 1, rating: 5, comment: 'Solved the leakage in an hour.' },
-    { customer: 3, worker: 2, rating: 4, comment: 'Neat carpentry work.' },
-    { customer: 4, worker: 3, rating: 3, comment: null },
-    { customer: 0, worker: 4, rating: 5, comment: 'Excellent masonry.' },
-    { customer: 1, worker: 5, rating: 4, comment: 'Clean paint job.' },
-    { customer: 2, worker: 7, rating: 5, comment: 'Very knowledgeable electrician.' },
+    [0, 0, 5, 'Fixed the wiring quickly. Very professional.'],
+    [1, 0, 4, 'Good work, came a little late.'],
+    [2, 1, 5, 'Solved the leakage in an hour.'],
+    [0, 2, 4, 'Neat carpentry work.'],
+    [1, 4, 5, 'Excellent masonry.'],
+    [2, 5, 4, null],
   ];
-  for (const job of pastJobs) {
-    const worker = workers[job.worker];
-    const completedAt = new Date(Date.now() - 2 * 86400000);
+  for (const [c, w, rating, comment] of pastJobs) {
+    const when = new Date(Date.now() - 2 * 86400000);
     const booking = await prisma.booking.create({
       data: {
-        customerId: customers[job.customer].id,
-        workerId: worker.id,
-        status: 'COMPLETED',
-        category: worker.workerProfile.category,
-        address: customers[job.customer].address,
-        rate: worker.workerProfile.dailyRate,
-        acceptedAt: completedAt,
-        startedAt: completedAt,
-        completedAt,
-        createdAt: completedAt,
-      },
-    });
-    await prisma.payout.create({
-      data: {
-        payeeId: worker.id,
-        payerId: customers[job.customer].id,
-        bookingId: booking.id,
-        amount: booking.rate,
-        type: 'BOOKING',
-        status: 'PAID',
-        paidAt: completedAt,
-        createdAt: completedAt,
+        customerId: customers[c].id, workerId: workers[w].user.id, status: 'COMPLETED',
+        category: workers[w].profile.category, address: customers[c].address, rate: workers[w].profile.dailyRate,
+        acceptedAt: when, startedAt: when, completedAt: when, createdAt: when,
       },
     });
     await prisma.review.create({
-      data: {
-        reviewerId: customers[job.customer].id,
-        revieweeId: worker.id,
-        rating: job.rating,
-        comment: job.comment,
-        bookingId: booking.id,
-      },
+      data: { reviewerId: customers[c].id, revieweeId: workers[w].user.id, rating, comment, bookingId: booking.id },
     });
   }
-
-  // A builder review for one accepted contract.
-  const reviewedContract = await prisma.contractRequest.findFirst({
-    where: { siteId: sites[1].id, status: 'ACCEPTED' },
-  });
+  const accepted = await prisma.contractRequest.findFirst({ where: { worksiteId: sites[1].site.id } });
   await prisma.review.create({
-    data: {
-      reviewerId: builders[3].id,
-      revieweeId: contractors[1].id,
-      rating: 4,
-      comment: 'Reliable team, on schedule.',
-      contractId: reviewedContract.id,
-    },
+    data: { reviewerId: builders[1].id, revieweeId: contractors[1].user.id, rating: 4, comment: 'Reliable team, on schedule.', contractId: accepted.id },
   });
 
   // Recompute rating averages from the reviews.
   const grouped = await prisma.review.groupBy({ by: ['revieweeId'], _avg: { rating: true }, _count: true });
   for (const g of grouped) {
     const data = { ratingAvg: Math.round(g._avg.rating * 10) / 10, ratingCount: g._count };
-    await prisma.workerProfile.updateMany({ where: { userId: g.revieweeId }, data });
-    await prisma.contractorProfile.updateMany({ where: { userId: g.revieweeId }, data });
+    await prisma.worker.updateMany({ where: { userId: g.revieweeId }, data });
+    await prisma.contractor.updateMany({ where: { userId: g.revieweeId }, data });
   }
 
-  console.log(`Seeded 1 admin, ${builders.length} builders, ${contractors.length} contractors, ${workers.length} workers, ${customers.length} customers.`);
-  console.log(`All demo accounts use password: ${DEMO_PASSWORD}`);
+  console.log('Demo data created.');
 }
 
 main()
+  .then(() => console.log(`Done. Demo logins: <name>.<role>@${DOMAIN} / ${DEMO_PASSWORD}`))
   .catch((e) => {
     console.error(e);
     process.exit(1);
   })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+  .finally(() => prisma.$disconnect());

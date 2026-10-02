@@ -17,6 +17,6 @@ export interface WorkerSkillListResponse {
 
 export const skillService = {
   async getMySkills(): Promise<WorkerSkillListResponse> {
-    return fetchWithAuth('/api/v1/workers/me/skills');
+    return fetchWithAuth('/workers/me/skills');
   }
 };

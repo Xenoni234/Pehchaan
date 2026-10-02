@@ -22,6 +22,6 @@ export interface WageRecordListResponse {
 
 export const wageService = {
   async getMyWages(): Promise<WageRecordListResponse> {
-    return fetchWithAuth('/api/v1/workers/me/wages');
+    return fetchWithAuth('/workers/me/wages');
   }
 };

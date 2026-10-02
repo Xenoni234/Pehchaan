@@ -24,7 +24,11 @@ export const CATEGORIES = ['Naka Worker', 'Electrician', 'Plumber', 'Carpenter',
 // A worker must be within this distance of the site to mark attendance.
 export const ATTENDANCE_RADIUS_M = 300;
 
-export const SESSION_COOKIE = 'session';
+// Worker portal (teammate's React app) for identity, documents, schemes, worksites and wages.
+export const PORTAL_URL = process.env.NEXT_PUBLIC_PORTAL_URL || 'http://localhost:5173';
+
+// Roles whose main workspace is the worker portal.
+export const PORTAL_ROLES = ['WORKER', 'CONTRACTOR'];
 
 export const ACTIVE_BOOKING_STATUSES = ['REQUESTED', 'ACCEPTED', 'IN_PROGRESS'];
 

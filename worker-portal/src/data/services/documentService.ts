@@ -22,7 +22,7 @@ export interface DocumentAccessResponse {
 
 export const documentService = {
   async getMyDocuments(): Promise<DocumentListResponse> {
-    return fetchWithAuth('/api/v1/workers/me/documents');
+    return fetchWithAuth('/workers/me/documents');
   },
 
   async uploadDocument(file: File, documentType: string): Promise<DocumentResponse> {
@@ -54,6 +54,6 @@ export const documentService = {
   },
 
   async getAccessUrl(documentId: string): Promise<DocumentAccessResponse> {
-    return fetchWithAuth(`/api/v1/workers/me/documents/${documentId}/access`);
+    return fetchWithAuth(`/workers/me/documents/${documentId}/access`);
   }
 };

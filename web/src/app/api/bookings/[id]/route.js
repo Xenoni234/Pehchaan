@@ -3,6 +3,7 @@ import prisma from '@/lib/prisma';
 import { jsonError, parseBody, requireUser } from '@/lib/dal';
 import { bookingActionSchema } from '@/lib/validation';
 import { checkTransition } from '@/lib/bookingStateMachine';
+import { notify } from '@/lib/notify';
 
 export async function PATCH(request, { params }) {
   const { user, error } = await requireUser(['CUSTOMER', 'WORKER']);
@@ -19,37 +20,25 @@ export async function PATCH(request, { params }) {
     if (check.error) return jsonError(check.error, check.status);
     const { transition } = check;
 
-    const updated = await prisma.$transaction(async (tx) => {
-      // Conditional update so two concurrent actions can't both succeed.
-      const { count } = await tx.booking.updateMany({
-        where: { id, status: booking.status },
-        data: {
-          status: transition.to,
-          ...(transition.stamp ? { [transition.stamp]: new Date() } : {}),
-          ...(data.action === 'CANCEL' ? { cancelledById: user.id } : {}),
-        },
-      });
-      if (count === 0) return null;
-
-      if (transition.to === 'COMPLETED') {
-        // The customer pays the worker directly on completion; record it in the ledger.
-        await tx.payout.create({
-          data: {
-            payeeId: booking.workerId,
-            payerId: booking.customerId,
-            bookingId: booking.id,
-            amount: booking.rate,
-            type: 'BOOKING',
-            status: 'PAID',
-            paidAt: new Date(),
-          },
-        });
-      }
-      return tx.booking.findUnique({ where: { id } });
+    // Conditional update so two concurrent actions can't both succeed.
+    const { count } = await prisma.booking.updateMany({
+      where: { id, status: booking.status },
+      data: {
+        status: transition.to,
+        ...(transition.stamp ? { [transition.stamp]: new Date() } : {}),
+        ...(data.action === 'CANCEL' ? { cancelledBy: user.id } : {}),
+      },
     });
+    if (count === 0) return jsonError('This booking was just updated. Please refresh.', 409);
 
-    if (!updated) return jsonError('This booking was just updated. Please refresh.', 409);
-    return NextResponse.json({ id: updated.id, status: updated.status });
+    if (data.action === 'CANCEL') {
+      await notify(booking.workerId, {
+        type: 'BOOKING',
+        title: 'Booking cancelled',
+        message: `${user.name || 'The customer'} cancelled their booking.`,
+      });
+    }
+    return NextResponse.json({ id, status: transition.to });
   } catch (err) {
     console.error('Booking update error:', err);
     return jsonError('Failed to update booking', 500);

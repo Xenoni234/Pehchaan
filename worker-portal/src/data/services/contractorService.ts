@@ -12,11 +12,11 @@ export interface ContractorProfileUpdateRequest {
 
 export const contractorService = {
   async getMyProfile(): Promise<ContractorProfileResponse> {
-    return fetchWithAuth('/api/v1/contractors/me');
+    return fetchWithAuth('/contractors/me');
   },
 
   async updateMyProfile(data: ContractorProfileUpdateRequest): Promise<ContractorProfileResponse> {
-    return fetchWithAuth('/api/v1/contractors/me', {
+    return fetchWithAuth('/contractors/me', {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',

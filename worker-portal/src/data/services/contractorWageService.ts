@@ -50,15 +50,15 @@ export const contractorWageService = {
       params.append('employmentId', employmentId);
     }
     const qs = params.toString();
-    return fetchWithAuth(`/api/v1/contractors/me/wages${qs ? '?' + qs : ''}`);
+    return fetchWithAuth(`/contractors/me/wages${qs ? '?' + qs : ''}`);
   },
 
   async getWageById(wageId: string): Promise<ContractorWageResponse> {
-    return fetchWithAuth(`/api/v1/contractors/me/wages/${wageId}`);
+    return fetchWithAuth(`/contractors/me/wages/${wageId}`);
   },
 
   async createWage(data: ContractorWageCreateRequest): Promise<ContractorWageResponse> {
-    return fetchWithAuth('/api/v1/contractors/me/wages', {
+    return fetchWithAuth('/contractors/me/wages', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -68,7 +68,7 @@ export const contractorWageService = {
   },
 
   async updateWage(wageId: string, data: ContractorWageUpdateRequest): Promise<ContractorWageResponse> {
-    return fetchWithAuth(`/api/v1/contractors/me/wages/${wageId}`, {
+    return fetchWithAuth(`/contractors/me/wages/${wageId}`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',

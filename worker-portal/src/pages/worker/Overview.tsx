@@ -1,6 +1,6 @@
 import { useNavigate, useOutletContext } from "react-router-dom"
 import { Icon } from "../../components/AppUI"
-import { IdentityCard } from "../../components/shared/IdentityCard"
+import { IdentityCard, identityText } from "../../components/shared/IdentityCard"
 import { EmploymentCard } from "../../components/shared/EmploymentCard"
 import { PaymentList } from "../../components/shared/PaymentList"
 import { SectionHead } from "../../components/AppUI"
@@ -18,14 +18,14 @@ export default function Overview() {
   const download = () => {
     const blob = new Blob(
       [
-        "PEHCHAAN — DIGITAL WORKER ID\nRamesh Kumar\nID: PH-2025-084729\nMason · Pune, Maharashtra\nVerified worker\n\nYour identity. Your work. Your future.",
+        identityText(profile),
       ],
       { type: "text/plain" },
     )
     const url = URL.createObjectURL(blob)
     const a = document.createElement("a")
     a.href = url
-    a.download = "Pehchaan-Ramesh-Kumar.txt"
+    a.download = `Pehchaan-${(profile?.name || "ID").replace(/\s+/g, "-")}.txt`
     a.click()
     URL.revokeObjectURL(url)
     notify("Your identity details have been downloaded.")

@@ -10,7 +10,7 @@ export async function POST(request) {
   if (bodyError) return bodyError;
 
   try {
-    const site = await prisma.site.create({ data: { ...data, builderId: user.id } });
+    const site = await prisma.worksite.create({ data: { ...data, builderId: user.id, status: 'ACTIVE' } });
     return NextResponse.json({ id: site.id }, { status: 201 });
   } catch (err) {
     console.error('Create site error:', err);

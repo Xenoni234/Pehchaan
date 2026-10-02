@@ -29,7 +29,8 @@ async function seed() {
       email: acc.email,
       password: acc.password,
       email_confirm: true,
-      user_metadata: { role: acc.role }
+      // app_metadata (not user_metadata) — users cannot edit it, and both apps route on it.
+      app_metadata: { role: acc.role }
     });
 
     if (authError) {
@@ -41,10 +42,13 @@ async function seed() {
     console.log(`Created Auth User: ${acc.email} [${userId}]`);
 
     // 2. Insert into users table
+    const phone = String(Math.floor(6000000000 + Math.random() * 3999999999));
     const { error: userError } = await supabase.from('users').insert({
       id: userId,
       role: acc.role,
-      phone_number: '+91' + Math.floor(1000000000 + Math.random() * 9000000000)
+      name: acc.name || acc.companyName,
+      email: acc.email,
+      phone
     });
 
     if (userError) {
@@ -56,18 +60,23 @@ async function seed() {
     if (acc.role === 'WORKER') {
       const { error: workerError } = await supabase.from('workers').insert({
         user_id: userId,
-        full_name: acc.name,
-        date_of_birth: '1990-01-01',
+        pehchaan_id: 'PEH-MH-' + Math.random().toString(36).slice(2, 8).toUpperCase(),
+        verification_status: 'VERIFIED',
+        name: acc.name,
+        dob: '1990-01-01',
         gender: 'MALE',
+        phone,
+        email: acc.email,
         address: 'Test Address',
-        pin_code: '123456'
+        city: 'Mumbai',
+        state: 'Maharashtra',
+        postal: '400001'
       });
       if (workerError) console.error(`Worker insert error:`, workerError.message);
     } else {
       const { error: contractorError } = await supabase.from('contractors').insert({
         user_id: userId,
-        company_name: acc.companyName,
-        registration_number: 'REG-' + Math.floor(Math.random() * 10000)
+        company_name: acc.companyName
       });
       if (contractorError) console.error(`Contractor insert error:`, contractorError.message);
     }

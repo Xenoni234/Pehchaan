@@ -8,10 +8,17 @@ export const phoneSchema = z
 
 const passwordSchema = z.string().min(8, 'Password must be at least 8 characters').max(72);
 
+const emailSchema = z
+  .string({ error: 'Email is required' })
+  .trim()
+  .toLowerCase()
+  .pipe(z.email('Enter a valid email address'));
+
 export const signupSchema = z
   .object({
     role: z.enum(SIGNUP_ROLES, { error: 'Choose a valid role' }),
     name: z.string().trim().min(2, 'Name is required').max(80),
+    email: emailSchema,
     phone: phoneSchema,
     password: passwordSchema,
     aadhaar: z.string().optional(),
@@ -38,15 +45,8 @@ export const signupSchema = z
   });
 
 export const loginSchema = z.object({
-  phone: phoneSchema,
+  email: emailSchema,
   password: z.string().min(1, 'Password is required'),
-});
-
-export const otpRequestSchema = z.object({ phone: phoneSchema });
-
-export const otpVerifySchema = z.object({
-  phone: phoneSchema,
-  code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code'),
 });
 
 const latSchema = z.number().min(-90).max(90);
@@ -62,8 +62,10 @@ export const profileSchema = z.object({
   companyName: z.string().trim().min(2).max(120).optional(),
 });
 
+const uuid = z.uuid('Invalid id');
+
 export const createBookingSchema = z.object({
-  workerUserId: z.string().min(1),
+  workerUserId: uuid,
 });
 
 export const bookingActionSchema = z.object({
@@ -72,8 +74,8 @@ export const bookingActionSchema = z.object({
 
 export const reviewSchema = z
   .object({
-    bookingId: z.string().optional(),
-    contractId: z.string().optional(),
+    bookingId: uuid.optional(),
+    contractId: uuid.optional(),
     rating: z.number().int().min(1).max(5),
     comment: z.string().trim().max(500).optional(),
   })
@@ -82,18 +84,14 @@ export const reviewSchema = z
   });
 
 export const attendanceSchema = z.object({
-  siteId: z.string().min(1),
+  employmentId: uuid,
   latitude: latSchema,
   longitude: lngSchema,
 });
 
-export const assignWorkerSchema = z.object({
-  pehchaanId: z.string().trim().min(1, 'Pehchaan ID is required').transform((v) => v.toUpperCase()),
-});
-
 export const contractRequestSchema = z.object({
-  contractorId: z.string().min(1),
-  siteId: z.string().min(1),
+  contractorId: uuid,
+  siteId: uuid,
   message: z.string().trim().max(300).optional(),
 });
 
@@ -103,7 +101,8 @@ export const contractActionSchema = z.object({
 
 export const createSiteSchema = z.object({
   name: z.string().trim().min(2).max(120),
-  location: z.string().trim().min(2).max(200),
+  city: z.string().trim().min(2, 'City is required').max(100),
+  state: z.string().trim().min(2).max(100).default('Maharashtra'),
   latitude: latSchema,
   longitude: lngSchema,
   dailyWage: z.number().min(100).max(10000),

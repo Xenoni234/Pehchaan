@@ -25,11 +25,20 @@ import { ContractorAttendance } from "../pages/contractor/ContractorAttendance"
 import ContractorWages from "../pages/contractor/ContractorWages"
 import ContractorWageDetail from "../pages/contractor/ContractorWageDetail"
 import ContractorAssignedWorkerProfile from "../pages/contractor/ContractorAssignedWorkerProfile"
+import Login from "../pages/auth/Login"
+import AuthCallback from "../pages/auth/AuthCallback"
+import { RequireRole } from "../auth/RequireRole"
 
 const router = createBrowserRouter([
+  { path: "/login", element: <Login /> },
+  { path: "/auth/callback", element: <AuthCallback /> },
   {
     path: "/",
-    element: <WorkerLayout />,
+    element: (
+      <RequireRole role="WORKER">
+        <WorkerLayout />
+      </RequireRole>
+    ),
     children: [
       {
         path: "/",
@@ -75,7 +84,11 @@ const router = createBrowserRouter([
   },
   {
     path: "/contractor",
-    element: <ContractorLayout />,
+    element: (
+      <RequireRole role="CONTRACTOR">
+        <ContractorLayout />
+      </RequireRole>
+    ),
     children: [
       {
         path: "",
