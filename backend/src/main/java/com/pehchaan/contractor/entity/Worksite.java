@@ -14,7 +14,7 @@ public class Worksite {
     private UUID id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "contractor_id", nullable = false)
+    @JoinColumn(name = "contractor_id") // null until a builder's hire request is accepted
     private Contractor contractor;
 
     @Column(nullable = false, length = 255)

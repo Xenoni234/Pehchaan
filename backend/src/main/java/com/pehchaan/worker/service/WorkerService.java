@@ -65,8 +65,7 @@ public class WorkerService {
         dto.setCity(worker.getCity());
         dto.setState(worker.getState());
         dto.setPostal(worker.getPostal());
-        // Phase 3 static mapping as requested by contract
-        dto.setVerificationStatus("VERIFIED"); 
+        dto.setVerificationStatus(worker.getVerificationStatus() != null ? worker.getVerificationStatus() : "VERIFIED");
         return dto;
     }
 }

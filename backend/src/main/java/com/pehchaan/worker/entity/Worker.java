@@ -21,7 +21,7 @@ public class Worker {
     @Column(name = "user_id", unique = true)
     private UUID userId;
 
-    @Column(name = "pehchaan_id", unique = true, nullable = false, length = 50)
+    @Column(name = "pehchaan_id", unique = true, length = 50) // null until an admin verifies the worker
     private String pehchaanId;
 
     @Column(nullable = false, length = 255)
@@ -53,12 +53,17 @@ public class Worker {
     @Column(name = "created_at", insertable = false, updatable = false)
     private ZonedDateTime createdAt;
 
+    // Managed by the web app's admin verification flow (V12).
+    @Column(name = "verification_status", insertable = false, updatable = false)
+    private String verificationStatus;
+
     // Getters and Setters
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
     public UUID getUserId() { return userId; }
     public void setUserId(UUID userId) { this.userId = userId; }
     public String getPehchaanId() { return pehchaanId; }
+    public String getVerificationStatus() { return verificationStatus; }
     public void setPehchaanId(String pehchaanId) { this.pehchaanId = pehchaanId; }
     public String getName() { return name; }
     public void setName(String name) { this.name = name; }
