@@ -1,0 +1,261 @@
+// Supabase Postgres: DATABASE_URL is the pooled connection (port 6543, ?pgbouncer=true),
+// DIRECT_URL is the direct connection (port 5432) used by `prisma migrate`.
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  CUSTOMER
+  WORKER
+  CONTRACTOR
+  BUILDER
+  ADMIN
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum BookingStatus {
+  REQUESTED
+  ACCEPTED
+  DECLINED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum SiteStatus {
+  ACTIVE
+  COMPLETED
+}
+
+enum ContractStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  COMPLETED
+}
+
+enum PayoutType {
+  BOOKING
+  SITE_WAGE
+}
+
+enum PayoutStatus {
+  REQUESTED
+  PAID
+}
+
+model User {
+  id           String   @id @default(cuid())
+  phone        String   @unique
+  name         String
+  role         Role
+  passwordHash String?
+  address      String?
+  latitude     Float?
+  longitude    Float?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  workerProfile     WorkerProfile?
+  contractorProfile ContractorProfile?
+  builderProfile    BuilderProfile?
+
+  bookingsAsCustomer Booking[]         @relation("CustomerBookings")
+  bookingsAsWorker   Booking[]         @relation("WorkerBookings")
+  sitesAsBuilder     Site[]            @relation("BuilderSites")
+  contractsAsBuilder ContractRequest[] @relation("BuilderContracts")
+  reviewsGiven       Review[]          @relation("ReviewsGiven")
+  reviewsReceived    Review[]          @relation("ReviewsReceived")
+  payoutsReceived    Payout[]          @relation("PayoutPayee")
+  payoutsMade        Payout[]          @relation("PayoutPayer")
+}
+
+model OtpCode {
+  id         String    @id @default(cuid())
+  phone      String
+  codeHash   String
+  expiresAt  DateTime
+  attempts   Int       @default(0)
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([phone, createdAt])
+}
+
+model WorkerProfile {
+  id                 String             @id @default(cuid())
+  userId             String             @unique
+  user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pehchaanId         String?            @unique
+  verificationStatus VerificationStatus @default(PENDING)
+  rejectionReason    String?
+  verifiedAt         DateTime?
+  aadhaarHash        String             @unique
+  aadhaarLast4       String
+  category           String
+  dailyRate          Float
+  isOnline           Boolean            @default(false)
+  ratingAvg          Float              @default(0)
+  ratingCount        Int                @default(0)
+
+  assignments SiteAssignment[]
+  attendances SiteAttendance[]
+}
+
+model ContractorProfile {
+  id          String @id @default(cuid())
+  userId      String @unique
+  user        User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyName String
+  ratingAvg   Float  @default(0)
+  ratingCount Int    @default(0)
+
+  sites     Site[]
+  contracts ContractRequest[]
+}
+
+model BuilderProfile {
+  id          String @id @default(cuid())
+  userId      String @unique
+  user        User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyName String
+}
+
+model Booking {
+  id            String        @id @default(cuid())
+  customerId    String
+  customer      User          @relation("CustomerBookings", fields: [customerId], references: [id])
+  workerId      String
+  worker        User          @relation("WorkerBookings", fields: [workerId], references: [id])
+  status        BookingStatus @default(REQUESTED)
+  category      String
+  address       String
+  rate          Float
+  cancelledById String?
+  acceptedAt    DateTime?
+  startedAt     DateTime?
+  completedAt   DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  review Review?
+  payout Payout?
+
+  @@index([customerId, status])
+  @@index([workerId, status])
+}
+
+model Review {
+  id         String           @id @default(cuid())
+  reviewerId String
+  reviewer   User             @relation("ReviewsGiven", fields: [reviewerId], references: [id])
+  revieweeId String
+  reviewee   User             @relation("ReviewsReceived", fields: [revieweeId], references: [id])
+  rating     Int
+  comment    String?
+  bookingId  String?          @unique
+  booking    Booking?         @relation(fields: [bookingId], references: [id])
+  contractId String?          @unique
+  contract   ContractRequest? @relation(fields: [contractId], references: [id])
+  createdAt  DateTime         @default(now())
+
+  @@index([revieweeId])
+}
+
+model Site {
+  id              String             @id @default(cuid())
+  builderId       String
+  builder         User               @relation("BuilderSites", fields: [builderId], references: [id])
+  contractorId    String?
+  contractor      ContractorProfile? @relation(fields: [contractorId], references: [id])
+  name            String
+  location        String
+  latitude        Float
+  longitude       Float
+  dailyWage       Float              @default(650)
+  progressPercent Int                @default(0)
+  status          SiteStatus         @default(ACTIVE)
+  createdAt       DateTime           @default(now())
+
+  assignments SiteAssignment[]
+  attendances SiteAttendance[]
+  contracts   ContractRequest[]
+  payouts     Payout[]
+}
+
+model SiteAssignment {
+  id        String        @id @default(cuid())
+  siteId    String
+  site      Site          @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  workerId  String
+  worker    WorkerProfile @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  active    Boolean       @default(true)
+  createdAt DateTime      @default(now())
+
+  @@unique([siteId, workerId])
+}
+
+model SiteAttendance {
+  id             String        @id @default(cuid())
+  siteId         String
+  site           Site          @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  workerId       String
+  worker         WorkerProfile @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  date           DateTime      @db.Date
+  checkInAt      DateTime      @default(now())
+  checkInLat     Float?
+  checkInLng     Float?
+  distanceMeters Int?
+  paid           Boolean       @default(false)
+  payoutId       String?
+  payout         Payout?       @relation(fields: [payoutId], references: [id])
+
+  @@unique([siteId, workerId, date])
+}
+
+model ContractRequest {
+  id           String            @id @default(cuid())
+  builderId    String
+  builder      User              @relation("BuilderContracts", fields: [builderId], references: [id])
+  contractorId String
+  contractor   ContractorProfile @relation(fields: [contractorId], references: [id])
+  siteId       String
+  site         Site              @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  message      String?
+  status       ContractStatus    @default(PENDING)
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  review Review?
+}
+
+model Payout {
+  id        String       @id @default(cuid())
+  payeeId   String
+  payee     User         @relation("PayoutPayee", fields: [payeeId], references: [id])
+  payerId   String?
+  payer     User?        @relation("PayoutPayer", fields: [payerId], references: [id])
+  siteId    String?
+  site      Site?        @relation(fields: [siteId], references: [id])
+  bookingId String?      @unique
+  booking   Booking?     @relation(fields: [bookingId], references: [id])
+  amount    Float
+  type      PayoutType
+  status    PayoutStatus @default(REQUESTED)
+  createdAt DateTime     @default(now())
+  paidAt    DateTime?
+
+  attendances SiteAttendance[]
+}

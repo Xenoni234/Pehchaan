@@ -1,0 +1,34 @@
+export const ROLES = ['CUSTOMER', 'WORKER', 'CONTRACTOR', 'BUILDER', 'ADMIN'];
+
+// Roles a person can choose when signing up. Admins are created via the seed script only.
+export const SIGNUP_ROLES = ['CUSTOMER', 'WORKER', 'CONTRACTOR', 'BUILDER'];
+
+export const ROLE_HOME = {
+  CUSTOMER: '/customer',
+  WORKER: '/worker',
+  CONTRACTOR: '/contractor',
+  BUILDER: '/builder',
+  ADMIN: '/admin',
+};
+
+export const ROLE_LABELS = {
+  CUSTOMER: 'Customer',
+  WORKER: 'Worker',
+  CONTRACTOR: 'Contractor',
+  BUILDER: 'Builder',
+  ADMIN: 'Admin',
+};
+
+export const CATEGORIES = ['Naka Worker', 'Electrician', 'Plumber', 'Carpenter', 'Mason', 'Painter'];
+
+// A worker must be within this distance of the site to mark attendance.
+export const ATTENDANCE_RADIUS_M = 300;
+
+export const SESSION_COOKIE = 'session';
+
+export const ACTIVE_BOOKING_STATUSES = ['REQUESTED', 'ACCEPTED', 'IN_PROGRESS'];
+
+export function formatRupees(amount) {
+  if (amount === null || amount === undefined || Number.isNaN(Number(amount))) return '₹—';
+  return `₹${Number(amount).toLocaleString('en-IN')}`;
+}
