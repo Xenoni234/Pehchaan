@@ -1,0 +1,2 @@
+ALTER TABLE employments
+ADD COLUMN IF NOT EXISTS wage DECIMAL(12, 2);
