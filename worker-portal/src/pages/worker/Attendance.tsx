@@ -3,11 +3,13 @@ import { useOutletContext } from "react-router-dom"
 import { SectionHead } from "../../components/AppUI"
 import { WorkerContextType } from "../../layouts/WorkerLayout"
 import { AttendanceService, AttendanceDto } from "../../data/services/attendanceService"
+import SiteCheckIn from "../../components/shared/SiteCheckIn"
 
 const monthYearFormatter = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' })
 
 export default function Attendance() {
-  const { setModal } = useOutletContext<WorkerContextType>()
+  const { showAttendance, notify, t } = useOutletContext<WorkerContextType>()
+  const [reloadKey, setReloadKey] = useState(0)
   const [attendance, setAttendance] = useState<AttendanceDto[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -23,7 +25,7 @@ export default function Attendance() {
         setError("Failed to load attendance data.")
         setLoading(false)
       })
-  }, [])
+  }, [reloadKey])
 
   if (loading) {
     return <div style={{ padding: '2rem' }}>Loading attendance data...</div>
@@ -38,10 +40,40 @@ export default function Attendance() {
       <div className="welcome-row">
         <div>
           <span className="eyebrow">MY WORKER WORKSPACE</span>
-          <h1>Attendance</h1>
-          <p>Every working day counts. Keep track of yours.</p>
+          <h1>{t("Attendance")}</h1>
+          <p>{t("Every working day counts. Keep track of yours.")}</p>
         </div>
       </div>
+
+      <SiteCheckIn notify={notify} onMarked={() => setReloadKey((k) => k + 1)} />
+
+      {(() => {
+        const todayIso = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date())
+        const open = attendance.find((r) => r.attendanceDate === todayIso && r.checkIn && !r.checkOut)
+        if (!open) return null
+        return (
+          <div className="work-banner success" style={{ alignItems: "center" }}>
+            <div style={{ flex: 1 }}>
+              <strong>Checked in at {new Date(open.checkIn as string).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</strong>
+              {open.worksiteName ?? "Your site"} — check out when you finish so your hours are recorded.
+            </div>
+            <button
+              className="primary-button"
+              onClick={async () => {
+                try {
+                  const res = await AttendanceService.checkOut(open.id)
+                  notify(`Checked out. ${res.hoursWorked} hours recorded.`)
+                  setReloadKey((k) => k + 1)
+                } catch (err) {
+                  notify((err as Error).message)
+                }
+              }}
+            >
+              {t("Check out")}
+            </button>
+          </div>
+        )
+      })()}
 
       {attendance.length === 0 ? (
         <section className="panel spaced">
@@ -79,7 +111,7 @@ export default function Attendance() {
                 <button
                   key={record.id}
                   className={`calendar-cell ${isPresent ? "present" : ""}`}
-                  onClick={() => setModal(`Attendance · ${d.getDate()} ${monthYearFormatter.format(d)}`)}
+                  onClick={() => showAttendance(record)}
                 >
                   {d.getDate()}
                   <small>{record.status}</small>

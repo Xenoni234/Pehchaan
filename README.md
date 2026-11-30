@@ -1,65 +1,90 @@
-# Pehchaan
+# Pehchaan — verified workers, fair work
 
-Pehchaan is a platform for blue-collar workers (naka workers, electricians, plumbers, carpenters, masons) that works like Rapido or Swiggy for daily-wage labour. It gives every worker a verified digital identity, a record of work and wages, and a fair way to be hired.
+Pehchaan is a platform for India's daily-wage and blue-collar workers: naka workers, electricians, plumbers, carpenters, masons and painters. It works like Rapido or Snabbit for skilled help, and it gives every worker a **verified digital identity** with a record of work, wages and the welfare schemes meant for them.
+
+## Quick start (demo)
+
+```bash
+cp .env.example .env        # fill in the Supabase values (see the comments in the file)
+docker compose up --build   # first build takes a few minutes
+```
+
+Open **http://localhost:3000**. Everything runs behind one URL:
+
+| URL | What |
+|---|---|
+| http://localhost:3000 | Customer site: book verified workers; builder and admin dashboards |
+| http://localhost:3000/portal | Pehchaan Portal for workers and contractors |
+| http://localhost:3000/verify/PEH-MH-DEMO01 | Public ID check (what the QR code on an ID card opens) |
+
+Demo logins use the password **`pehchaan123`**: `anjali.customer@pehchaan-demo.example.com`, `ramesh.worker@…`, `manish.contractor@…`, `lodha.builder@…` and `admin@…` (all `@pehchaan-demo.example.com`). For an empty database, run `docker compose --profile seed run --rm seed` once to load demo data. See **[HOW_TO_OPERATE.md](HOW_TO_OPERATE.md)** for a 5-minute demo script.
 
 ## The problem
-Labourers gather at *nakas* (street-corner hiring points) waiting for daily work. They face non-payment and underpayment, have no formal identity or proof of work, have no job security, don't know about government schemes meant for them, and unverified crowds make hiring unsafe.
+Labourers gather at *nakas* (street-corner hiring points) waiting for work. They face:
+- non-payment and underpayment
+- no identity or proof of work, which keeps them out of welfare schemes
+- no job security
+- unsafe, unverified hiring for customers
 
 ## What Pehchaan does
-- **Pehchaan ID:** a worker signs up with their Aadhaar number; an admin verifies them and issues an ID such as `PEH-MH-7K29Q4`. Only verified workers can be hired.
-- **On-demand hiring:** customers book nearby verified workers. The booking moves through requested → accepted → in progress → completed, and the customer then leaves a rating.
-- **Site work:** builders create sites and hire contractors. Contractors manage jobs, workforce, attendance and wages. Workers check in with GPS on site and request their wages.
-- **Worker record:** each worker has an identity card, employment history, attendance, wage slips, skills, documents and welfare-scheme applications.
-- **Ratings and transparency:** customers rate workers, builders rate contractors, and notifications keep everyone informed.
 
-## Architecture: three apps, one database
+| For | Feature |
+|---|---|
+| **Workers** | **Pehchaan ID:** Aadhaar-checked and admin-verified, with a QR code anyone can scan to verify it. |
+| | Go online for same-day jobs, with live location so customers see real distance. |
+| | GPS-verified site attendance, plus check-out with hours worked. |
+| | One-tap wage requests to the contractor. |
+| | Wage statements, skills (verified by admin), documents, and welfare schemes (e-Shram, PM-SYM, PMSBY, PMJJBY, Ayushman Bharat, BOCW) with apply-and-track. |
+| | Open site jobs from contractors, with one-tap apply. |
+| | Hindi/English interface. |
+| **Customers** | Rapido-style booking: pick a service, see verified workers nearby on a list or map, book, track live, call, pay (cash/UPI), then rate. |
+| **Contractors** | Hire requests from builders; worksites with a GPS pin on a map; jobs and applicants; workforce; attendance with approval of GPS check-ins; wage records and payouts. |
+| **Builders** | Create sites on a map, hire contractors, track progress, rate contractors. |
+| **Admins** | Verify workers (this issues the Pehchaan ID) and verify their skills. |
+
+## Architecture: one URL, three services, one database
 
 ```
-                ┌──────────────────────────── Supabase project ────────────────────────────┐
-                │  Auth (email + password, role in app_metadata)      Postgres (RLS on)    │
-                └───────▲───────────────────────────▲────────────────────────▲─────────────┘
-                        │ session cookies            │ Prisma (server)        │ JDBC + Flyway
-┌───────────────────────┴───────┐   hand-off   ┌─────┴────────────────────┐   │
-│ web/  Next.js 16      :3000   │ ───────────► │ worker-portal/ React :5173│───┼──► backend/ Spring Boot :8080
-│ landing · signup/login (all)  │  (/api/auth/ │ worker + contractor       │ JWT  /api/v1/workers/me/**
-│ customer · builder · admin    │   portal)    │ workspaces                │      /api/v1/contractors/me/**
-│ worker gigs + GPS check-in    │              └───────────────────────────┘
-│ contractor hire requests      │
-└───────────────────────────────┘
+ browser ──► gateway (nginx :3000) ─┬─ /portal/*  → Pehchaan Portal (React, static)
+                                    ├─ /api/v1/*  → backend (Spring Boot :8081) ─┐
+                                    └─ /*         → web (Next.js :3000) ─────────┤
+                                                                                  ▼
+                                       Supabase: Postgres (RLS on) · Auth · Storage
 ```
 
-| Role | Uses | For |
+| Folder | Stack | Owns |
 |---|---|---|
-| Customer | web | Find nearby verified workers, book, track, rate |
-| Builder | web | Create sites, hire contractors, track progress, rate contractors |
-| Admin | web | Verify workers and issue Pehchaan IDs |
-| Worker | web + portal | **web:** go online for gigs, accept jobs, GPS check-in, request wages · **portal:** ID card, employment, attendance, wages, skills, documents, schemes, notifications |
-| Contractor | web + portal | **web:** builder hire requests · **portal:** worksites, jobs, workforce, attendance, wage payments |
+| `web/` | Next.js 16, React 19, Prisma 5, @supabase/ssr, Leaflet/OpenStreetMap | Customer booking, signup and login, bookings, reviews, builder contracts, admin verification, geocoding, live location |
+| `worker-portal/` | React 19, Vite, TypeScript, React Router, Leaflet | Worker and contractor workspaces |
+| `backend/` | Java 21, Spring Boot 3.4, Spring Security (Supabase JWT), JPA, **Flyway** | **The database schema** (V1–V13), worker and contractor APIs, document storage |
+| `gateway/` | nginx | One origin for everything (no CORS) |
 
-Both apps share the same tables. For example:
-- A GPS check-in made in web appears in the portal's Attendance screen.
-- A wage request made in web appears in the contractor's portal Wages screen, and once it's marked paid there, web shows it as paid.
-- A site the builder hires a contractor for shows up in that contractor's portal Worksites.
+- **Login and roles:**
+  - One login (Supabase Auth, email + password) works across both apps.
+  - Each user's role is stored in `app_metadata`, which only the servers can set.
+  - Every API checks the role again against the database.
+- **Data protection:**
+  - Row Level Security is enabled on every table, so the public anon key can't read or write data directly.
+  - Aadhaar numbers are stored only as a keyed hash plus the last 4 digits.
+- **Schema changes:** only through Flyway migrations in `backend/src/main/resources/db/migration`. `web/prisma/schema.prisma` mirrors the schema and is never migrated.
 
-| Folder | Stack | Owner of |
-|---|---|---|
-| `web/` | Next.js 16, React 19, Prisma 5, @supabase/ssr, zod, Leaflet | Signup (all roles), bookings, reviews, contracts, verification |
-| `backend/` | Java 21, Spring Boot 3.4, Spring Security (Supabase JWT), JPA, **Flyway** | **The database schema**, worker and contractor APIs, document storage |
-| `worker-portal/` | React 19, Vite, Tailwind, React Router, supabase-js | Worker and contractor workspaces |
+## Quality checks
 
-The schema is changed **only** through Flyway migrations in `backend/src/main/resources/db/migration`. `web/prisma/schema.prisma` mirrors it and is never migrated.
-
-See **[HOW_TO_OPERATE.md](HOW_TO_OPERATE.md)** to run it and **[ROLLBACK.md](ROLLBACK.md)** to undo the merge.
+```bash
+cd backend && ./gradlew test                                  # 148 backend tests
+cd web && npm run lint && npm run build
+cd worker-portal && npx tsc --noEmit && npm run build
+node --env-file=.env web/scripts/smoke.mjs                    # 72 end-to-end checks against the running stack
+```
 
 ## Roadmap
-1. Phone OTP login through Supabase phone auth plus an SMS provider (MSG91 or Twilio).
-2. Supabase Realtime instead of polling, and live worker tracking during a job.
-3. In-app payments: a Razorpay or UPI escrow that releases money when the job is completed.
-4. Hindi and Marathi UI throughout (the portal already has a language toggle), voice-first screens, and a PWA.
-5. DigiLocker or Aadhaar e-KYC, police-verification uploads, and a QR code on the ID that can be scanned to verify it.
-6. Eligibility matching for welfare schemes (e-Shram, BOCW, PM-SYM).
-7. Disputes: reporting non-payment, and an SOS button.
-8. CI that runs the backend tests, web lint/build and the end-to-end scripts; deployment on Vercel, Render and Supabase.
+1. Phone OTP login (Supabase phone auth with an SMS provider).
+2. Realtime updates (Supabase Realtime) instead of polling.
+3. UPI escrow payments through Razorpay.
+4. DigiLocker / Aadhaar e-KYC, plus police-verification document workflow.
+5. Full Hindi and Marathi translation, with voice prompts for low-literacy users.
+6. Automatic welfare-scheme eligibility matching.
+7. Dispute resolution for unpaid wages.
 
 ---
-*Project Based Learning (PBL) project. The `web/` app and the `backend/` + `worker-portal/` apps were built by two team members and merged on 2026-10-03.*
+*Project Based Learning (PBL) project — Pehchaan team.*

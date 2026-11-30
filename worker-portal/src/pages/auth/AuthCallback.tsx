@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react"
-import { useNavigate } from "react-router-dom"
-import { Alert } from "../../components/ui"
+import { Link, useNavigate } from "react-router-dom"
 import { supabase } from "../../data/services/supabaseClient"
 import { homeFor, type PortalRole } from "../../auth/AuthProvider"
+import "../../auth/auth.css"
 
 // Receives a session handed over from the Pehchaan web app (tokens in the URL fragment).
 export default function AuthCallback() {
@@ -29,14 +29,17 @@ export default function AuthCallback() {
   }, [navigate])
 
   return (
-    <div className="auth-shell" style={{ display: "grid", placeItems: "center", minHeight: "100vh", padding: "1rem" }}>
+    <div className="pa-center">
       {error ? (
-        <div style={{ maxWidth: 420 }}>
-          <Alert tone="error">{error}</Alert>
-          <p style={{ marginTop: "1rem" }}><a href="/login">Go to login</a></p>
+        <div className="pa-card">
+          <div className="pa-error" role="alert">{error}</div>
+          <Link className="pa-button" to="/login" style={{ textDecoration: "none" }}>Go to login</Link>
         </div>
       ) : (
-        <span className="spinner" aria-label="Signing you in" />
+        <div>
+          <div className="pa-spinner" aria-hidden />
+          <p>Signing you in…</p>
+        </div>
       )}
     </div>
   )

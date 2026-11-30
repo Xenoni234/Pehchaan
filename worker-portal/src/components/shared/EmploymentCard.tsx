@@ -4,11 +4,14 @@ import { EmploymentDto } from "../../data/services/employmentService"
 const dateFormatter = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
 
 export function EmploymentCard({ 
-  employment, 
-  onViewDetails 
-}: { 
+  employment,
+  onViewDetails,
+  markedToday,
+}: {
   employment: EmploymentDto
-  onViewDetails: () => void 
+  onViewDetails: () => void
+  /** Whether today's attendance exists for this site; undefined hides the line. */
+  markedToday?: boolean
 }) {
   return (
     <div className="employment-content">
@@ -41,7 +44,8 @@ export function EmploymentCard({
       </div>
       <div className="employment-foot">
         <span>
-          <span className="status-dot" /> Attendance marked for today
+          {markedToday === true && (<><span className="status-dot" /> Attendance marked for today</>)}
+          {markedToday === false && employment.status === "ACTIVE" && "Not checked in today — mark attendance at the site"}
         </span>
         <button
           className="text-link"

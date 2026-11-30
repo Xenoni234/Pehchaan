@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Starts the whole Pehchaan prototype:
-#   backend        Spring Boot API     http://localhost:8080   (runs Flyway migrations on start)
+#   backend        Spring Boot API     http://localhost:8081   (runs Flyway migrations on start)
 #   worker-portal  React (Vite)        http://localhost:5173
 #   web            Next.js             http://localhost:3000   ← open this one
 # Ctrl-C stops all three.

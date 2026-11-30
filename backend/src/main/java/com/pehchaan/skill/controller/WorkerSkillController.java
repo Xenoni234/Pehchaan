@@ -20,6 +20,20 @@ public class WorkerSkillController {
         this.workerSkillService = workerSkillService;
     }
 
+    @GetMapping("/catalog")
+    @PreAuthorize("hasAuthority('ROLE_WORKER')")
+    public java.util.List<com.pehchaan.skill.dto.SkillCatalogItem> getCatalog() {
+        return workerSkillService.getCatalog();
+    }
+
+    @org.springframework.web.bind.annotation.PostMapping
+    @PreAuthorize("hasAuthority('ROLE_WORKER')")
+    public ResponseEntity<com.pehchaan.skill.dto.WorkerSkillResponse> addSkill(
+            @AuthenticationPrincipal Jwt jwt,
+            @jakarta.validation.Valid @org.springframework.web.bind.annotation.RequestBody com.pehchaan.skill.dto.AddSkillRequest request) {
+        return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED).body(workerSkillService.addSkill(jwt.getSubject(), request));
+    }
+
     @GetMapping
     @PreAuthorize("hasAuthority('ROLE_WORKER')")
     public ResponseEntity<WorkerSkillListResponse> getMySkills(@AuthenticationPrincipal Jwt jwt) {

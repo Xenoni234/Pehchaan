@@ -1,0 +1,94 @@
+# Pehchaan — whole platform on one URL.
+#   cp .env.example .env   (fill in the Supabase values)
+#   docker compose up --build
+#   open http://localhost:3000
+#
+# Optional, first run on an empty database: docker compose --profile seed run --rm seed
+
+name: pehchaan
+
+x-supabase-build-args: &supabase-build-args
+  NEXT_PUBLIC_SUPABASE_URL: ${SUPABASE_URL:?Set SUPABASE_URL in .env}
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:?Set SUPABASE_ANON_KEY in .env}
+  NEXT_PUBLIC_PORTAL_URL: /portal
+
+x-web-env: &web-env
+  NEXT_PUBLIC_SUPABASE_URL: ${SUPABASE_URL}
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY}
+  NEXT_PUBLIC_PORTAL_URL: /portal
+  SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:?Set SUPABASE_SERVICE_ROLE_KEY in .env}
+  AADHAAR_SECRET: ${AADHAAR_SECRET:?Set AADHAAR_SECRET in .env}
+  DB_HOST: ${DB_HOST:?Set DB_HOST in .env}
+  DB_PORT: ${DB_PORT:-5432}
+  DB_POOLER_PORT: ${DB_POOLER_PORT:-6543}
+  DB_NAME: ${DB_NAME:-postgres}
+  DB_USER: ${DB_USER:?Set DB_USER in .env}
+  DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+
+services:
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8081
+      DB_URL: jdbc:postgresql://${DB_HOST}:${DB_PORT:-5432}/${DB_NAME:-postgres}?sslmode=require
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      SUPABASE_URL: ${SUPABASE_URL}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}
+      SUPABASE_STORAGE_BUCKET: ${SUPABASE_STORAGE_BUCKET:-worker-documents}
+      CORS_ALLOWED_ORIGINS: http://localhost:${APP_PORT:-3000}
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8081/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 40s
+
+  web:
+    build:
+      context: ./web
+      target: runner
+      args: *supabase-build-args
+    restart: unless-stopped
+    environment: *web-env
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/auth/me"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  gateway:
+    build:
+      context: ./worker-portal
+      dockerfile: ../gateway/Dockerfile
+      additional_contexts:
+        gateway: ./gateway
+      args:
+        VITE_SUPABASE_URL: ${SUPABASE_URL}
+        VITE_SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY}
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-3000}:80"
+    depends_on:
+      web:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/gateway-health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # Demo data (idempotent; never deletes). Run on demand only.
+  seed:
+    profiles: ["seed"]
+    build:
+      context: ./web
+      target: seed
+      args: *supabase-build-args
+    environment: *web-env
+    entrypoint: ["sh", "docker-entrypoint.sh"]
+    command: ["node", "prisma/seed.js"]

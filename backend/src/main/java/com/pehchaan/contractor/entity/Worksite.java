@@ -29,6 +29,21 @@ public class Worksite {
     @Column(length = 50)
     private String status = "ACTIVE";
 
+    // Added by V12 for GPS check-in and builder sites.
+    private Double latitude;
+
+    private Double longitude;
+
+    @Column(name = "daily_wage", nullable = false, precision = 10, scale = 2)
+    private java.math.BigDecimal dailyWage = new java.math.BigDecimal("650");
+
+    public Double getLatitude() { return latitude; }
+    public void setLatitude(Double latitude) { this.latitude = latitude; }
+    public Double getLongitude() { return longitude; }
+    public void setLongitude(Double longitude) { this.longitude = longitude; }
+    public java.math.BigDecimal getDailyWage() { return dailyWage; }
+    public void setDailyWage(java.math.BigDecimal dailyWage) { this.dailyWage = dailyWage; }
+
     public UUID getId() {
         return id;
     }

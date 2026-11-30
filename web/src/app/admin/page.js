@@ -7,7 +7,52 @@ import Modal from '@/components/Modal';
 
 const TABS = ['PENDING', 'VERIFIED', 'REJECTED'];
 
+function SkillQueue({ onNotice }) {
+  const { data, error, loading, reload } = usePolling('/api/admin/skills', 15000);
+  const [busy, setBusy] = useState(null);
+
+  const review = async (skill, action) => {
+    setBusy(skill.id);
+    const res = await api(`/api/admin/skills/${skill.id}`, { method: 'PATCH', body: { action } });
+    setBusy(null);
+    if (!res.ok) onNotice({ type: 'error', text: res.error });
+    else onNotice({ type: 'success', text: `${skill.skillName} ${action === 'APPROVE' ? 'verified' : 'rejected'} for ${skill.workerName}.` });
+    reload();
+  };
+
+  if (loading && !data) return <p className="muted">Loading…</p>;
+  if (error) return <div className="alert alert-error">{error}</div>;
+  if (!data?.length) return <p className="muted">No skills waiting for verification.</p>;
+
+  return (
+    <div style={{ overflowX: 'auto' }}>
+      <table className="table">
+        <thead>
+          <tr><th>Worker</th><th>Skill</th><th>Level</th><th>Requested</th><th>Action</th></tr>
+        </thead>
+        <tbody>
+          {data.map((s) => (
+            <tr key={s.id}>
+              <td>{s.workerName} <span className="muted">{s.pehchaanId ? `· ${s.pehchaanId}` : ''}</span></td>
+              <td>{s.skillName}</td>
+              <td>{s.proficiencyLevel?.toLowerCase()}</td>
+              <td>{s.requestedAt ? new Date(s.requestedAt).toLocaleDateString('en-IN') : '—'}</td>
+              <td>
+                <span className="row" style={{ gap: '0.5rem', flexWrap: 'nowrap' }}>
+                  <button className="btn btn-success btn-sm" disabled={busy === s.id} onClick={() => review(s, 'APPROVE')}>Verify</button>
+                  <button className="btn btn-danger btn-sm" disabled={busy === s.id} onClick={() => review(s, 'REJECT')}>Reject</button>
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export default function AdminDashboard() {
+  const [section, setSection] = useState('workers'); // workers | skills
   const [status, setStatus] = useState('PENDING');
   const { data, error, loading, reload } = usePolling(`/api/admin/workers?status=${status}`, 15000);
   const [rejecting, setRejecting] = useState(null);
@@ -31,15 +76,27 @@ export default function AdminDashboard() {
     <main className="container animate-fade-in-up">
       <div className="page-header">
         <div>
-          <h1 className="text-gradient">Worker Verification</h1>
-          <p>Review background checks and issue Pehchaan IDs.</p>
+          <span className="eyebrow">Admin</span>
+          <h1>Verification</h1>
+          <p>Review background checks, issue Pehchaan IDs and verify skills.</p>
+        </div>
+        <div className="view-toggle" role="tablist">
+          <button className={section === 'workers' ? 'active' : ''} onClick={() => setSection('workers')}>Workers</button>
+          <button className={section === 'skills' ? 'active' : ''} onClick={() => setSection('skills')}>Skills</button>
         </div>
       </div>
 
       {notice && <div className={`alert alert-${notice.type}`}>{notice.text}</div>}
-      {error && <div className="alert alert-error">{error}</div>}
+      {section === 'workers' && error && <div className="alert alert-error">{error}</div>}
 
-      <section className="glass card">
+      {section === 'skills' && (
+        <section className="glass card">
+          <h2 className="section-title">Skills waiting for verification</h2>
+          <SkillQueue onNotice={setNotice} />
+        </section>
+      )}
+
+      <section className="glass card" style={{ display: section === 'workers' ? undefined : 'none' }}>
         <div className="tabs">
           {TABS.map((t) => (
             <button key={t} className={`tab ${status === t ? 'active' : ''}`} onClick={() => setStatus(t)}>

@@ -59,7 +59,31 @@ public class WorkerSchemeService {
                         ws.getLastUpdatedAt(),
                         ws.getRemarks()
                 ))
-                .collect(Collectors.toList());
+                .collect(Collectors.toCollection(java.util.ArrayList::new));
+
+        // Also offer every active scheme the worker hasn't started yet, as DRAFT (the portal shows "Apply").
+        java.util.Set<UUID> started = responses.stream().map(WorkerSchemeResponse::schemeId).collect(Collectors.toSet());
+        governmentSchemeRepository.findAll().stream()
+                .filter(gs -> "ACTIVE".equals(gs.getStatus()) && !started.contains(gs.getId()))
+                .sorted(java.util.Comparator.comparing(GovernmentScheme::getName))
+                .map(gs -> new WorkerSchemeResponse(
+                        null,
+                        gs.getId(),
+                        gs.getName(),
+                        gs.getShortDescription(),
+                        gs.getProvider(),
+                        gs.getCategory(),
+                        gs.getOfficialUrl(),
+                        gs.getEligibilitySummary(),
+                        gs.getBenefitsSummary(),
+                        gs.getApplicationMethod(),
+                        gs.getStatus(),
+                        "DRAFT",
+                        null,
+                        null,
+                        null
+                ))
+                .forEach(responses::add);
 
         return new WorkerSchemeListResponse(responses);
     }

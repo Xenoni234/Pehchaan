@@ -57,6 +57,28 @@ public class Worker {
     @Column(name = "verification_status", insertable = false, updatable = false)
     private String verificationStatus;
 
+    // Managed by the web app (signup / profile); read-only here.
+    @Column(name = "category", insertable = false, updatable = false)
+    private String category;
+
+    // V13: emergency contact, edited from the portal.
+    @Column(name = "emergency_name")
+    private String emergencyName;
+
+    @Column(name = "emergency_phone", length = 20)
+    private String emergencyPhone;
+
+    @Column(name = "emergency_relationship", length = 50)
+    private String emergencyRelationship;
+
+    public String getCategory() { return category; }
+    public String getEmergencyName() { return emergencyName; }
+    public void setEmergencyName(String emergencyName) { this.emergencyName = emergencyName; }
+    public String getEmergencyPhone() { return emergencyPhone; }
+    public void setEmergencyPhone(String emergencyPhone) { this.emergencyPhone = emergencyPhone; }
+    public String getEmergencyRelationship() { return emergencyRelationship; }
+    public void setEmergencyRelationship(String emergencyRelationship) { this.emergencyRelationship = emergencyRelationship; }
+
     // Getters and Setters
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }

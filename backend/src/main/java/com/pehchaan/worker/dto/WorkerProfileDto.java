@@ -16,6 +16,19 @@ public class WorkerProfileDto {
     private String state;
     private String postal;
     private String verificationStatus;
+    private String category;
+    private String emergencyName;
+    private String emergencyPhone;
+    private String emergencyRelationship;
+
+    public String getCategory() { return category; }
+    public void setCategory(String category) { this.category = category; }
+    public String getEmergencyName() { return emergencyName; }
+    public void setEmergencyName(String emergencyName) { this.emergencyName = emergencyName; }
+    public String getEmergencyPhone() { return emergencyPhone; }
+    public void setEmergencyPhone(String emergencyPhone) { this.emergencyPhone = emergencyPhone; }
+    public String getEmergencyRelationship() { return emergencyRelationship; }
+    public void setEmergencyRelationship(String emergencyRelationship) { this.emergencyRelationship = emergencyRelationship; }
 
     // Getters and Setters
     public UUID getId() { return id; }

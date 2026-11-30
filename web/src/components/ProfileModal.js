@@ -1,7 +1,8 @@
 'use client';
 import { useState } from 'react';
 import Modal from './Modal';
-import { api, getBrowserLocation } from '@/lib/api-client';
+import { api } from '@/lib/api-client';
+import LocationPicker from './LocationPicker';
 import { CATEGORIES } from '@/lib/constants';
 
 /** Edit the signed-in user's profile. `profile` is the GET /api/profile response. */
@@ -17,21 +18,8 @@ export default function ProfileModal({ profile, onClose, onSaved, requireAddress
   });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [locating, setLocating] = useState(false);
 
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
-
-  const useMyLocation = async () => {
-    setLocating(true);
-    setError('');
-    try {
-      const coords = await getBrowserLocation();
-      setForm((f) => ({ ...f, ...coords }));
-    } catch (err) {
-      setError(err.message);
-    }
-    setLocating(false);
-  };
 
   const save = async (e) => {
     e.preventDefault();
@@ -58,7 +46,6 @@ export default function ProfileModal({ profile, onClose, onSaved, requireAddress
     onSaved(res.data);
   };
 
-  const hasLocation = form.latitude !== null && form.longitude !== null;
 
   return (
     <Modal title="My Profile" onClose={onClose}>
@@ -95,25 +82,35 @@ export default function ProfileModal({ profile, onClose, onSaved, requireAddress
         )}
 
         <div>
+          <span className="label">Location on map {requireAddress && <span style={{ color: 'var(--danger)' }}>*</span>}</span>
+          <LocationPicker
+            value={form.latitude !== null ? { latitude: form.latitude, longitude: form.longitude } : null}
+            onChange={(loc) =>
+              setForm((f) => ({
+                ...f,
+                latitude: loc.latitude,
+                longitude: loc.longitude,
+                // Fill the address from the map only if the user hasn't typed one.
+                address: f.address || loc.label || f.address,
+              }))
+            }
+            height={200}
+          />
+        </div>
+
+        <div>
           <label className="label" htmlFor="p-address">
-            Address {requireAddress && <span style={{ color: '#ef4444' }}>*</span>}
+            Address / landmark {requireAddress && <span style={{ color: 'var(--danger)' }}>*</span>}
           </label>
           <textarea
             id="p-address"
             className="input"
-            rows={3}
+            rows={2}
             required={requireAddress}
-            placeholder={requireAddress ? 'Needed so workers can reach you' : 'Optional'}
+            placeholder={requireAddress ? 'Flat, building and landmark — helps the worker find you' : 'Optional'}
             value={form.address}
             onChange={set('address')}
           />
-        </div>
-
-        <div className="row-between">
-          <span className="muted">{hasLocation ? `📍 ${form.latitude.toFixed(4)}, ${form.longitude.toFixed(4)}` : 'No location saved'}</span>
-          <button type="button" className="btn btn-outline btn-sm" onClick={useMyLocation} disabled={locating}>
-            {locating ? 'Locating…' : 'Use my location'}
-          </button>
         </div>
 
         <button type="submit" className="btn btn-primary" disabled={saving}>

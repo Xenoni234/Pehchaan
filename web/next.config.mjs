@@ -1,6 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  /* config options here */
+  // Self-contained server bundle for the Docker image (web/Dockerfile).
+  output: 'standalone',
+  poweredByHeader: false,
 };
 
 export default nextConfig;

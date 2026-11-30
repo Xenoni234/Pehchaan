@@ -8,4 +8,5 @@ import java.util.UUID;
 
 @Repository
 public interface MasterSkillRepository extends JpaRepository<MasterSkill, UUID> {
+    java.util.List<MasterSkill> findByStatusOrderByNameAsc(String status);
 }

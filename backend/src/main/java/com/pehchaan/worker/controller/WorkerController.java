@@ -30,6 +30,12 @@ public class WorkerController {
         return workerService.getWorkerProfile(userId);
     }
 
+    @PutMapping("/me/emergency-contact")
+    public WorkerProfileDto updateEmergencyContact(@AuthenticationPrincipal Jwt jwt,
+                                                   @Valid @RequestBody com.pehchaan.worker.dto.EmergencyContactRequest request) {
+        return workerService.updateEmergencyContact(java.util.UUID.fromString(jwt.getSubject()), request);
+    }
+
     @PutMapping("/me")
     public WorkerProfileDto updateMe(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody WorkerProfileUpdateRequest request) {
         UUID userId = UUID.fromString(jwt.getSubject());

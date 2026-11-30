@@ -14,6 +14,8 @@ export interface ContractorAttendanceResponse {
   checkOut?: string;
   hoursWorked: number;
   status: string;
+  distanceMeters: number | null;
+  approvedAt: string | null;
 }
 
 export interface ContractorAttendanceCreateRequest {
@@ -50,6 +52,10 @@ export const contractorAttendanceService = {
       method: 'POST',
       body: JSON.stringify(data)
     });
+  },
+
+  approve: async (attendanceId: string): Promise<{ id: string; approvedAt: string }> => {
+    return fetchWithAuth(`/contractors/me/attendance/${attendanceId}/approve`, { method: 'PATCH' });
   },
 
   updateAttendance: async (attendanceId: string, data: ContractorAttendanceUpdateRequest): Promise<ContractorAttendanceResponse> => {

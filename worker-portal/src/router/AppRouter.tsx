@@ -9,7 +9,7 @@ import SkillsCertificates from "../pages/worker/SkillsCertificates"
 import MyDocuments from "../pages/worker/MyDocuments"
 import WelfareSchemes from "../pages/worker/WelfareSchemes"
 import Opportunities from "../pages/worker/Opportunities"
-import DesignSystem from "../pages/DesignSystem"
+import NotFound from "../pages/NotFound"
 import ContractorLayout from "../layouts/ContractorLayout"
 import ContractorOverview from "../pages/contractor/ContractorOverview"
 import ContractorProfile from "../pages/contractor/ContractorProfile"
@@ -26,6 +26,8 @@ import ContractorWages from "../pages/contractor/ContractorWages"
 import ContractorWageDetail from "../pages/contractor/ContractorWageDetail"
 import ContractorAssignedWorkerProfile from "../pages/contractor/ContractorAssignedWorkerProfile"
 import Login from "../pages/auth/Login"
+import JobRequests from "../pages/worker/JobRequests"
+import ContractorHireRequests from "../pages/contractor/ContractorHireRequests"
 import AuthCallback from "../pages/auth/AuthCallback"
 import { RequireRole } from "../auth/RequireRole"
 
@@ -43,6 +45,10 @@ const router = createBrowserRouter([
       {
         path: "/",
         element: <Overview />,
+      },
+      {
+        path: "/job-requests",
+        element: <JobRequests />,
       },
       {
         path: "/my-identity",
@@ -79,10 +85,6 @@ const router = createBrowserRouter([
     ],
   },
   {
-    path: "/design-system",
-    element: <DesignSystem />,
-  },
-  {
     path: "/contractor",
     element: (
       <RequireRole role="CONTRACTOR">
@@ -93,6 +95,10 @@ const router = createBrowserRouter([
       {
         path: "",
         element: <ContractorOverview />
+      },
+      {
+        path: "hire-requests",
+        element: <ContractorHireRequests />
       },
       {
         path: "profile",
@@ -139,8 +145,12 @@ const router = createBrowserRouter([
         element: <ContractorWageDetail />
       }
     ]
-  }
-])
+  },
+  { path: "*", element: <NotFound /> },
+], {
+  // Served under /portal/ behind the gateway; "/" in local dev.
+  basename: import.meta.env.BASE_URL.replace(/\/$/, "") || "/",
+})
 
 export function AppRouter() {
   return <RouterProvider router={router} />

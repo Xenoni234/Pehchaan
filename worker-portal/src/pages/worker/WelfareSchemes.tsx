@@ -5,12 +5,14 @@ import { WorkerContextType } from "../../layouts/WorkerLayout"
 import { schemeService, WorkerSchemeResponse } from "../../data/services/schemeService"
 
 export default function WelfareSchemes() {
-  const { setModal } = useOutletContext<WorkerContextType>()
+  const { showScheme } = useOutletContext<WorkerContextType>()
   
   const [schemes, setSchemes] = useState<WorkerSchemeResponse[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [applyingSchemeId, setApplyingSchemeId] = useState<string | null>(null)
+
+  const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
     async function fetchSchemes() {
@@ -26,7 +28,7 @@ export default function WelfareSchemes() {
       }
     }
     fetchSchemes()
-  }, [])
+  }, [reloadKey])
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -85,7 +87,7 @@ export default function WelfareSchemes() {
         <div className="error-state">
           <Icon name="shield" size={32} />
           <p>{error}</p>
-          <button className="btn btn-secondary" onClick={() => window.location.reload()}>Retry</button>
+          <button className="btn btn-secondary" onClick={() => setReloadKey((k) => k + 1)}>Retry</button>
         </div>
       ) : schemes.length === 0 ? (
         <div className="empty-state">
@@ -95,7 +97,7 @@ export default function WelfareSchemes() {
       ) : (
         <div className="feature-grid">
           {schemes.map((scheme) => (
-            <section className="panel feature-card" key={scheme.id}>
+            <section className="panel feature-card" key={scheme.schemeId}>
               <span className="stat-icon purple">
                 <Icon name="shield" size={24} />
               </span>
@@ -103,7 +105,7 @@ export default function WelfareSchemes() {
               <h2>{scheme.name}</h2>
               <p>{scheme.shortDescription}</p>
               <span className="muted">{scheme.provider}</span>
-              <button className="text-link" onClick={() => setModal(scheme.name)}>
+              <button className="text-link" onClick={() => showScheme(scheme)} aria-label={`Details for ${scheme.name}`}>
                 Check eligibility
               </button>
               {canApply(scheme.workerStatus) && (

@@ -60,6 +60,9 @@ public class WorksiteService {
         worksite.setName(request.name());
         worksite.setCity(request.city());
         worksite.setState(request.state());
+        worksite.setLatitude(request.latitude());
+        worksite.setLongitude(request.longitude());
+        if (request.dailyWage() != null) worksite.setDailyWage(request.dailyWage());
         // status is "ACTIVE" by default
         
         worksiteRepository.saveAndFlush(worksite);
@@ -75,6 +78,9 @@ public class WorksiteService {
         worksite.setName(request.name());
         worksite.setCity(request.city());
         worksite.setState(request.state());
+        worksite.setLatitude(request.latitude());
+        worksite.setLongitude(request.longitude());
+        if (request.dailyWage() != null) worksite.setDailyWage(request.dailyWage());
         // id, contractor_id, status remain unchanged
         
         worksiteRepository.saveAndFlush(worksite);
@@ -87,7 +93,10 @@ public class WorksiteService {
                 worksite.getName(),
                 worksite.getCity(),
                 worksite.getState(),
-                worksite.getStatus()
+                worksite.getStatus(),
+                worksite.getLatitude(),
+                worksite.getLongitude(),
+                worksite.getDailyWage()
         );
     }
 }

@@ -11,6 +11,13 @@ public record AttendanceResponse(
         OffsetDateTime checkIn,
         OffsetDateTime checkOut,
         BigDecimal hoursWorked,
-        String status
+        String status,
+        String worksiteName,
+        Integer distanceMeters,
+        OffsetDateTime approvedAt
 ) {
+    public AttendanceResponse(UUID id, LocalDate attendanceDate, OffsetDateTime checkIn, OffsetDateTime checkOut,
+                              BigDecimal hoursWorked, String status) {
+        this(id, attendanceDate, checkIn, checkOut, hoursWorked, status, null, null, null);
+    }
 }

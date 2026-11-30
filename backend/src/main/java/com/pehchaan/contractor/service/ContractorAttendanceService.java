@@ -144,7 +144,9 @@ public class ContractorAttendanceService {
                 a.getCheckIn(),
                 a.getCheckOut(),
                 a.getHoursWorked(),
-                a.getStatus()
+                a.getStatus(),
+                a.getDistanceMeters(),
+                a.getApprovedAt()
         );
     }
 }

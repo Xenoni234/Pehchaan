@@ -1,213 +1,140 @@
-import React, { useEffect, useState } from 'react';
-import { worksiteService, WorksiteResponse, WorksiteUpdateRequest } from '../../data/services/worksiteService';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useState } from "react"
+import { useNavigate, useParams } from "react-router-dom"
+import { Badge, Icon, SectionHead } from "../../components/AppUI"
+import MapView from "../../components/maps/MapView"
+import WorksiteForm from "../../components/shared/WorksiteForm"
+import { worksiteService, type WorksiteResponse } from "../../data/services/worksiteService"
+import { jobService, type JobResponse } from "../../data/services/jobService"
+import { contractorWorkforceService, type WorkforceResponse } from "../../data/services/contractorWorkforceService"
+import { ATTENDANCE_RADIUS_M } from "../../data/services/webApi"
+import "../../styles/work.css"
 
-const ContractorWorksiteDetail: React.FC = () => {
-  const { worksiteId } = useParams<{ worksiteId: string }>();
-  const navigate = useNavigate();
+export default function ContractorWorksiteDetail() {
+  const { worksiteId } = useParams<{ worksiteId: string }>()
+  const navigate = useNavigate()
+  const [site, setSite] = useState<WorksiteResponse | null>(null)
+  const [jobs, setJobs] = useState<JobResponse[]>([])
+  const [crew, setCrew] = useState<WorkforceResponse[]>([])
+  const [error, setError] = useState("")
+  const [editing, setEditing] = useState(false)
 
-  const [worksite, setWorksite] = useState<WorksiteResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  
-  const [isEditing, setIsEditing] = useState(false);
-  const [editData, setEditData] = useState<WorksiteUpdateRequest>({ name: '', city: '', state: '' });
-  const [editError, setEditError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const load = useCallback(async () => {
+    if (!worksiteId) return
+    try {
+      const [s, j, w] = await Promise.all([
+        worksiteService.getMyWorksite(worksiteId),
+        jobService.getMyJobs().catch(() => ({ jobs: [] as JobResponse[] })),
+        contractorWorkforceService.getWorkforce().catch(() => ({ workforce: [] as WorkforceResponse[] })),
+      ])
+      setSite(s)
+      setJobs(j.jobs.filter((x) => x.worksiteId === worksiteId))
+      setCrew(w.workforce.filter((x) => x.worksiteId === worksiteId && x.status === "ACTIVE"))
+      setError("")
+    } catch (err) {
+      setError((err as Error).message)
+    }
+  }, [worksiteId])
 
   useEffect(() => {
-    if (worksiteId) {
-      fetchWorksite();
-    }
-  }, [worksiteId]);
+    load()
+  }, [load])
 
-  const fetchWorksite = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const data = await worksiteService.getMyWorksite(worksiteId!);
-      setWorksite(data);
-      setEditData({
-        name: data.name,
-        city: data.city || '',
-        state: data.state || ''
-      });
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to load worksite.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleUpdate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!worksiteId) return;
-
-    try {
-      setSaving(true);
-      setEditError(null);
-      const updated = await worksiteService.updateMyWorksite(worksiteId, editData);
-      setWorksite(updated);
-      setIsEditing(false);
-    } catch (err: any) {
-      setEditError(err.response?.data?.message || 'Failed to update worksite.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  if (loading) {
+  if (error) {
     return (
-      <div className="flex justify-center items-center h-64">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+      <div className="error-state">
+        <p>{error}</p>
+        <button className="secondary-button" onClick={() => navigate("/contractor/worksites")}>Back to worksites</button>
       </div>
-    );
+    )
   }
-
-  if (error || !worksite) {
-    return (
-      <div className="p-6">
-        <div className="bg-red-50 p-4 rounded-md">
-          <p className="text-sm text-red-600">{error || 'Worksite not found'}</p>
-          <button onClick={() => navigate('/contractor/worksites')} className="mt-2 text-sm text-red-700 underline">
-            Back to Worksites
-          </button>
-        </div>
-      </div>
-    );
-  }
+  if (!site) return <div className="loading-state"><span className="spinner" /> Loading worksite…</div>
 
   return (
-    <div className="p-6 max-w-4xl mx-auto">
-      <div className="mb-6">
-        <button 
-          onClick={() => navigate('/contractor/worksites')}
-          className="text-sm text-blue-600 hover:underline flex items-center"
-        >
-          &larr; Back to Worksites
-        </button>
+    <>
+      <div className="welcome-row">
+        <div>
+          <button className="text-link" onClick={() => navigate("/contractor/worksites")}>← All worksites</button>
+          <h1 style={{ marginTop: 6 }}>{site.name}</h1>
+          <p>{[site.city, site.state].filter(Boolean).join(", ") || "Location not set"}</p>
+        </div>
+        {!editing && (
+          <button className="secondary-button" onClick={() => setEditing(true)}>Edit worksite</button>
+        )}
       </div>
 
-      <div className="bg-white shadow overflow-hidden sm:rounded-lg">
-        <div className="px-4 py-5 sm:px-6 flex justify-between items-center">
-          <div>
-            <h3 className="text-lg leading-6 font-medium text-gray-900">Worksite Details</h3>
-            <p className="mt-1 max-w-2xl text-sm text-gray-500">Details and configuration for this location.</p>
+      {editing ? (
+        <section className="panel" style={{ marginBottom: 22 }}>
+          <SectionHead title="Edit worksite" />
+          <div style={{ padding: 22 }}>
+            <WorksiteForm
+              initial={site}
+              submitLabel="Save changes"
+              onCancel={() => setEditing(false)}
+              onSubmit={async (data) => {
+                setSite(await worksiteService.updateMyWorksite(site.id, data))
+                setEditing(false)
+              }}
+            />
           </div>
-          {!isEditing && (
-            <button
-              onClick={() => setIsEditing(true)}
-              className="bg-gray-100 text-gray-700 px-3 py-1.5 rounded text-sm hover:bg-gray-200"
-            >
-              Edit
-            </button>
-          )}
-        </div>
-        
-        <div className="border-t border-gray-200">
-          {isEditing ? (
-            <div className="p-6">
-              <form onSubmit={handleUpdate}>
-                {editError && (
-                  <div className="mb-4 text-sm text-red-600 bg-red-50 p-3 rounded">{editError}</div>
-                )}
-                
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700">Worksite Name *</label>
-                    <input
-                      type="text"
-                      required
-                      maxLength={255}
-                      value={editData.name}
-                      onChange={e => setEditData({...editData, name: e.target.value})}
-                      className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                    />
-                  </div>
-                  
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">City</label>
-                      <input
-                        type="text"
-                        maxLength={100}
-                        value={editData.city}
-                        onChange={e => setEditData({...editData, city: e.target.value})}
-                        className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">State</label>
-                      <input
-                        type="text"
-                        maxLength={100}
-                        value={editData.state}
-                        onChange={e => setEditData({...editData, state: e.target.value})}
-                        className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-6 flex space-x-3">
-                  <button
-                    type="submit"
-                    disabled={saving}
-                    className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 disabled:opacity-50"
-                  >
-                    {saving ? 'Saving...' : 'Save Changes'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsEditing(false);
-                      setEditData({ name: worksite.name, city: worksite.city || '', state: worksite.state || '' });
-                      setEditError(null);
-                    }}
-                    disabled={saving}
-                    className="bg-gray-100 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-200"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            </div>
-          ) : (
-            <dl>
-              <div className="bg-gray-50 px-4 py-5 sm:grid sm:grid-cols-3 sm:gap-4 sm:px-6">
-                <dt className="text-sm font-medium text-gray-500">Worksite Name</dt>
-                <dd className="mt-1 text-sm text-gray-900 sm:mt-0 sm:col-span-2">{worksite.name}</dd>
-              </div>
-              <div className="bg-white px-4 py-5 sm:grid sm:grid-cols-3 sm:gap-4 sm:px-6">
-                <dt className="text-sm font-medium text-gray-500">Status</dt>
-                <dd className="mt-1 text-sm text-gray-900 sm:mt-0 sm:col-span-2">
-                  <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
-                    worksite.status === 'ACTIVE' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
-                  }`}>
-                    {worksite.status}
+        </section>
+      ) : (
+        <div className="dashboard-columns">
+          <div className="main-column">
+            <section className="panel" style={{ padding: 12 }}>
+              <MapView
+                height={300}
+                radius={ATTENDANCE_RADIUS_M}
+                markers={[{ position: [site.latitude, site.longitude], label: site.name }]}
+              />
+              <p className="form-hint" style={{ padding: "8px 6px 0" }}>
+                {site.latitude != null
+                  ? `Workers can mark GPS attendance within ${ATTENDANCE_RADIUS_M} m of this pin.`
+                  : "Add a GPS pin (Edit worksite) so workers can check in from their phones."}
+              </p>
+            </section>
+            <section className="panel spaced">
+              <SectionHead title={`On site (${crew.length})`} link="Workforce" onClick={() => navigate("/contractor/workforce")} />
+              {crew.length === 0 && <p style={{ padding: 22 }}>No workers assigned here yet.</p>}
+              {crew.map((w) => (
+                <div className="record-item" key={w.employmentId}>
+                  <span className="avatar-initials" style={{ width: 40, height: 40 }}>
+                    {w.workerName.split(" ").map((p) => p[0]).slice(0, 2).join("")}
                   </span>
-                </dd>
+                  <div>
+                    <h3>{w.workerName}</h3>
+                    <p>{w.jobTitle || "Assigned"} · since {new Date(w.startDate).toLocaleDateString("en-IN")}</p>
+                  </div>
+                  <button className="text-link" onClick={() => navigate(`/contractor/workforce/${w.employmentId}`)}>Details</button>
+                </div>
+              ))}
+            </section>
+          </div>
+          <div className="side-column">
+            <section className="panel">
+              <SectionHead title="Site details" />
+              <div className="info-list">
+                <div><span>Status</span><strong>{site.status === "ACTIVE" ? <Badge>ACTIVE</Badge> : <Badge neutral>{site.status}</Badge>}</strong></div>
+                <div><span>Daily wage</span><strong>{site.dailyWage != null ? `₹${Number(site.dailyWage).toLocaleString("en-IN")}` : "—"}</strong></div>
+                <div><span>GPS check-in</span><strong>{site.latitude != null ? "Enabled" : "Not set"}</strong></div>
               </div>
-              <div className="bg-gray-50 px-4 py-5 sm:grid sm:grid-cols-3 sm:gap-4 sm:px-6">
-                <dt className="text-sm font-medium text-gray-500">Location</dt>
-                <dd className="mt-1 text-sm text-gray-900 sm:mt-0 sm:col-span-2">
-                  {worksite.city}{worksite.city && worksite.state ? ', ' : ''}{worksite.state}
-                  {!worksite.city && !worksite.state && <span className="text-gray-400 italic">Not specified</span>}
-                </dd>
-              </div>
-            </dl>
-          )}
+            </section>
+            <section className="panel spaced">
+              <SectionHead title={`Jobs (${jobs.length})`} link="New job" onClick={() => navigate("/contractor/jobs")} />
+              {jobs.length === 0 && <p style={{ padding: 22 }}>No jobs posted for this site.</p>}
+              {jobs.map((j) => (
+                <button key={j.id} className="record-item" style={{ width: "100%", textAlign: "left" }} onClick={() => navigate(`/contractor/jobs/${j.id}`)}>
+                  <span className="project-icon"><Icon name="work" /></span>
+                  <div>
+                    <h3>{j.title}</h3>
+                    <p>{j.wageAmount ? `₹${j.wageAmount} / ${(j.wageType || "day").toLowerCase()}` : "Wage not set"}</p>
+                  </div>
+                  <Badge neutral>{j.status}</Badge>
+                </button>
+              ))}
+            </section>
+          </div>
         </div>
-      </div>
-
-      <div className="mt-8 bg-blue-50 border border-blue-200 rounded-md p-4">
-        <h4 className="text-blue-800 font-medium text-sm mb-2">Future Features Placeholder</h4>
-        <p className="text-blue-600 text-xs">
-          Jobs, Workers, Attendance, and Wages are not available in this phase.
-        </p>
-      </div>
-    </div>
-  );
-};
-
-export default ContractorWorksiteDetail;
+      )}
+    </>
+  )
+}

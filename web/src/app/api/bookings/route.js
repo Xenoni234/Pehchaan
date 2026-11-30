@@ -27,6 +27,8 @@ function formatBooking(b) {
       latitude: b.worker.latitude,
       longitude: b.worker.longitude,
     },
+    paidAt: b.paidAt,
+    paymentMethod: b.paymentMethod,
     review: b.review ? { rating: b.review.rating, comment: b.review.comment } : null,
   };
 }

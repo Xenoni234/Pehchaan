@@ -1,97 +1,95 @@
 # How to Operate Pehchaan
 
-Pehchaan is three apps that share one Supabase project (see [README.md](README.md)).
+## 1. Run it with Docker (recommended)
+You only need **Docker Desktop**: no Java, Node or Gradle.
 
-## 1. Prerequisites
-- Node.js 20 or newer (tested on 24)
-- Java 21 or newer (tested on 24). The Gradle wrapper downloads Gradle itself.
-- Optional: `psql` and `pg_dump` for backups and rollback (`brew install libpq`)
-
-## 2. Environment files (one-time)
-Each app has its own env file. **These files hold secrets: never commit or share them.** Each has an `.env.example` template beside it.
-
-| File | Keys |
-|---|---|
-| `backend/.env` | `DB_URL`, `DB_USER`, `DB_PASSWORD`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET`, `CORS_ALLOWED_ORIGINS` |
-| `worker-portal/.env.local` | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_API_BASE_URL`, `VITE_WEB_URL` |
-| `web/.env` | `DATABASE_URL` (pooler, port 6543), `DIRECT_URL` (port 5432), `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_PORTAL_URL`, `AADHAAR_SECRET` |
-
-All three point at the **same** Supabase project. In `web/.env`, the database password must be URL-encoded (for example `@` becomes `%40`).
-
-## 3. Run everything
-```bash
-./start-all.sh
-```
-Then open **http://localhost:3000**. To run the apps one at a time instead:
-```bash
-cd backend && set -a && source .env && set +a && ./gradlew bootRun   # :8080
-cd worker-portal && npm install && npm run dev                       # :5173
-cd web && npm install && npm run dev                                 # :3000
-```
-
-### One-time database setup (already done on the shared project)
-1. **Migrations:** the backend applies Flyway migrations V1–V12 when it starts.
-2. **RLS on Flyway's table:** after the first run of V12, run this once:
-   ```sql
-   ALTER TABLE flyway_schema_history ENABLE ROW LEVEL SECURITY;
+1. **Create the env file.**
+   ```bash
+   cp .env.example .env
    ```
-   It can't run inside the migration itself, because Flyway holds a lock on that table while migrating.
-3. **Demo data:** run `cd web && npm run db:seed`. It is safe to run again: it never deletes anything, and it also copies existing users' roles into their Supabase `app_metadata`.
+   Fill it in from the Supabase dashboard of the project that holds the Pehchaan database:
 
-## 4. Demo accounts
-Every demo login uses the password **`pehchaan123`**.
+   | `.env` key | Where to find it in Supabase |
+   |---|---|
+   | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Project Settings → API |
+   | `DB_HOST`, `DB_USER`, `DB_PASSWORD` | Connect → **Session pooler** |
+   | `AADHAAR_SECRET` | Any random 32+ character string. Keep it the same once workers have signed up. |
 
-| Role | Email | Notes |
+   - Use the pooler host (`aws-0-<region>.pooler.supabase.com`), **not** `db.<ref>.supabase.co`. That address is IPv6-only and fails on most networks.
+   - Paste the password as plain text; it doesn't need URL-encoding.
+2. **Start everything.**
+   ```bash
+   docker compose up --build
+   ```
+   The first build takes a few minutes. When the `gateway` container reports healthy, open **http://localhost:3000**.
+3. **Load demo data** (only needed for an empty database; safe to repeat, never deletes):
+   ```bash
+   docker compose --profile seed run --rm seed
+   ```
+4. **Stop:** `docker compose down`.
+
+What happens on start:
+- The backend runs the database migrations (Flyway V1–V13).
+- It creates the private `worker-documents` storage bucket if it's missing.
+- Every service waits for the ones it depends on to be healthy.
+
+**If port 3000 is busy**, set `APP_PORT=8088` in `.env` and open http://localhost:8088.
+
+## 2. Demo accounts
+All demo accounts use the password **`pehchaan123`**. Every email ends in `@pehchaan-demo.example.com`.
+
+| Role | Login | Lands on |
 |---|---|---|
-| Admin | `admin@pehchaan-demo.example.com` | `/admin`: verify workers |
-| Customer | `anjali.customer@…`, `rohan.customer@…`, `priya.customer@…` | Addresses and GPS already set |
-| Worker (verified) | `ramesh.worker@…` (PEH-MH-DEMO01), `suresh.worker@…`, `amit.worker@…`, `vijay.worker@…`, `bablu.worker@…`, `salim.worker@…` | Ramesh and Vijay work at Andheri Heights |
-| Worker (pending) | `raju.worker@…`, `mukesh.worker@…` | Waiting in the admin queue |
-| Contractor | `manish.contractor@…` (Mehta Enterprises), `sanjay.contractor@…`, `vinod.contractor@…` | Manish has a pending hire request |
-| Builder | `lodha.builder@…`, `oberoi.builder@…`, `godrej.builder@…` | |
+| Customer | `anjali.customer@…` | http://localhost:3000/customer |
+| Worker | `ramesh.worker@…` (ID `PEH-MH-DEMO01`) | http://localhost:3000/portal |
+| Worker (pending verification) | `raju.worker@…` | Portal, with a "verification in progress" banner |
+| Contractor | `manish.contractor@…` (Mehta Enterprises) | http://localhost:3000/portal/contractor |
+| Builder | `lodha.builder@…` | http://localhost:3000/builder |
+| Admin | `admin@…` | http://localhost:3000/admin |
 
-`…` = `@pehchaan-demo.example.com`. The teammate's original test accounts still work with their own password:
-- `pehchaan.worker.a+test@example.com`
-- `pehchaan.worker.b+test@example.com`
-- `pehchaan.contractor.a+test@example.com`
-- `pehchaan.contractor.b+test@example.com`
+## 3. Five-minute demo script
+Use two browser windows: a normal one and a private one.
 
-## 5. Walkthrough across the apps
-1. **Signup and verification:**
-   1. Sign up at `/auth` as a **Worker**, giving an Aadhaar number, category and daily rate. The dashboard says verification is pending, and the worker can't go online.
-   2. Log in as **Admin** and approve the worker in `/admin`. A `PEH-MH-XXXXXX` ID is issued and a notification appears in the worker's portal bell.
-2. **On-demand booking:**
-   1. As **Anjali (customer)**, book Ramesh.
-   2. As **Ramesh**, go to the web Worker dashboard and **Accept**, then **Start job**, then **Mark completed**. The "New job request" notification also shows in his portal.
-   3. As Anjali, give a rating. Ramesh's average rating updates.
-3. **Worker portal hand-off:** a worker or contractor who logs into web chooses **Open Pehchaan Portal** and lands in the portal already signed in. They can also use **Portal ↗** in the header, or log in directly at http://localhost:5173/login.
-4. **Site work:**
-   1. As **Lodha (builder)**, click **+ New site** (use 📍 for GPS), then **Hire** a contractor.
-   2. As **Manish (contractor)**, **Accept** in web. The site now appears in the **portal → Worksites**, where Manish can create jobs and assign workers under **Workforce**.
-   3. As **Ramesh**, go to web → **Site Day** → **Mark Attendance (GPS Verified)**. The check-in only works within 300 m of the site; to test from a desk, use dev tools → Sensors → Location. The day appears in **portal → Attendance**.
-   4. As Ramesh, click **Request Payout**. A PENDING record appears in Manish's **portal → Wages**.
-   5. When Manish marks it **PAID**, Ramesh's web dashboard and portal **Wages & payments** both show it as paid.
-5. **Wrapping up a site:** as Lodha, move the progress slider, click **Complete** on the site (this ends the assignments), and **Rate** the contractor.
+1. **Customer books a worker (Rapido-style).**
+   1. Log in as **Anjali** on the main site.
+   2. Pick **Electrician** and switch to **Map** to see verified workers as pins.
+   3. Book **Ramesh**.
+2. **Worker accepts.**
+   1. In the other window, log in to the **portal** as **Ramesh** and open **Job requests**.
+   2. Turn **online** (allow location access).
+   3. **Accept**, then **Start job**, then **Mark job completed**. Anjali's tracker updates at each step and shows Ramesh's live position on the map.
+3. **Customer pays and rates.** Anjali opens **Past**, clicks **Mark as paid** (Cash or UPI), then rates Ramesh. Ramesh's bell gets a "Payment received" notification.
+4. **Identity anyone can trust.** In the portal, open **My identity**. Scan the QR code (or click it) to open the public verification page.
+5. **Site work.**
+   1. As **Lodha (builder)**, create a site by dropping a pin on the map, then **Hire** Manish.
+   2. As **Manish**, open **Hire requests** in the portal and **Accept**. The site appears in **Worksites** with its map.
+   3. Create a job. Ramesh sees it in **Opportunities** and applies. Manish sees the applicant on the job page and clicks **Assign to job**.
+6. **Attendance and wages.**
+   1. Ramesh goes to **Attendance**, clicks **Mark attendance (GPS)** within 300 m of the site, and later clicks **Check out**. To test from a desk, use dev tools → Sensors → Location.
+   2. Manish clicks **Approve** in **Attendance**.
+   3. Ramesh clicks **Request payment** in **Wages & payments**.
+   4. Manish marks the payment **PAID** in **Wages**, and Ramesh sees it as paid.
+7. **Admin.** Log in as **admin**. Approve a pending worker; this issues a `PEH-MH-…` ID. Then verify a skill under **Skills**.
+8. **हिन्दी.** In the portal, switch the language selector at the top to हिन्दी.
 
-## 6. Security model
-- **Login:** Supabase Auth with email and password. The role lives in `app_metadata`, which only server code with the service-role key can set.
-- **web:** `src/proxy.js` refreshes the session and does quick redirects based on role. Every API route then checks the user and role against the `users` table again (`requireUser` in `src/lib/dal.js`).
-- **backend:** checks the Supabase JWT and reads the role from the `users` table, so `/workers/**` requires WORKER and `/contractors/**` requires CONTRACTOR.
-- **Row Level Security is on for every table, with no policies.** The public anon key therefore can't read or write data through Supabase's REST API; only the two servers can, because they connect as the database owner.
-- **Aadhaar:** only a keyed hash and the last 4 digits are stored.
-
-## 7. Useful commands
+## 4. Run without Docker (development)
+Use this to edit code with hot reload. You need Node 22+ and Java 21+.
 ```bash
-cd backend && ./gradlew test                         # 148 backend tests
+./start-all.sh      # backend :8081, portal :5173, web :3000
+```
+Each app reads its own env file: `backend/.env`, `worker-portal/.env.local` and `web/.env`. See each folder's `.env.example`.
+
+## 5. Checks
+```bash
+cd backend && ./gradlew test
 cd web && npm run lint && npm run build
 cd worker-portal && npx tsc --noEmit && npm run build
-cd worker-portal && node --env-file=.env.local e2e.mjs   # teammate's live E2E check
-cd web && npx prisma db pull --print                 # see the live schema (compare with prisma/schema.prisma)
+node --env-file=.env web/scripts/smoke.mjs     # with the stack running: logs in as every role, hits every page/API, crawls links
 ```
-**Changing the schema:**
-1. Add `backend/src/main/resources/db/migration/V13__…sql`.
-2. Restart the backend so Flyway applies it.
-3. Update `web/prisma/schema.prisma`.
-4. Run `npx prisma generate`.
 
-Never run `prisma migrate` or `prisma db push` here.
+## 6. Changing the database
+1. Add `backend/src/main/resources/db/migration/V14__….sql`. It applies on the next backend start.
+2. Mirror the change in `web/prisma/schema.prisma`.
+3. Run `npx prisma generate`.
+
+Never run `prisma migrate` or `prisma db push` against this database. [ROLLBACK.md](ROLLBACK.md) explains how to undo the merge migrations (V12–V13).

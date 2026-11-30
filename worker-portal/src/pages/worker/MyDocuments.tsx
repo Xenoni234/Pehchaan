@@ -4,6 +4,13 @@ import { Icon, Badge, SectionHead } from "../../components/AppUI"
 import { WorkerContextType } from "../../layouts/WorkerLayout"
 import { documentService, DocumentResponse } from "../../data/services/documentService"
 
+const DOC_LABEL: Record<string, string> = {
+  IDENTITY_PROOF: 'Identity proof',
+  ADDRESS_PROOF: 'Address proof',
+  SKILL_CERTIFICATE: 'Skill certificate',
+  OTHER: 'Other document',
+}
+
 export default function MyDocuments() {
   const { setModal, notify } = useOutletContext<WorkerContextType>()
   const [docs, setDocs] = useState<DocumentResponse[]>([])
@@ -46,7 +53,7 @@ export default function MyDocuments() {
       loadDocs()
     } catch (err) {
       console.error("Upload failed", err)
-      notify("Failed to upload document. Please try again.")
+      notify(`Upload failed: ${(err as Error).message}`)
     } finally {
       setUploading(false)
       // reset file input
@@ -55,12 +62,15 @@ export default function MyDocuments() {
   }
 
   const handleView = async (docId: string, type: string) => {
+    // Open the tab synchronously (inside the click) so popup blockers allow it, then point it at the signed URL.
+    const tab = window.open('', '_blank')
     try {
       const res = await documentService.getAccessUrl(docId)
-      window.open(res.url, '_blank')
+      if (tab) tab.location.href = res.url
+      else window.location.href = res.url
     } catch (err) {
-      console.error("Failed to get access URL", err)
-      notify("Failed to open document. Please try again.")
+      tab?.close()
+      notify(`Couldn't open ${DOC_LABEL[type] ?? 'the document'}: ${(err as Error).message}`)
     }
   }
 
@@ -129,7 +139,7 @@ export default function MyDocuments() {
                   <Icon name="document" />
                 </span>
                 <div>
-                  <h3>{doc.documentType}</h3>
+                  <h3>{DOC_LABEL[doc.documentType] ?? doc.documentType}</h3>
                   <p>
                     {isVerified ? `Verified document · Added ${dateStr}` : `Added ${dateStr} · ${doc.verificationStatus}`}
                   </p>
@@ -145,7 +155,7 @@ export default function MyDocuments() {
                 )}
                 <button
                   className="icon-button"
-                  aria-label={`View ${doc.documentType}`}
+                  aria-label={`View ${DOC_LABEL[doc.documentType] ?? doc.documentType}`}
                   onClick={() => handleView(doc.id, doc.documentType)}
                 >
                   View

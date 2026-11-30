@@ -51,7 +51,7 @@ export const ContractorAttendance: React.FC = () => {
   const handleOpenCreate = () => {
     setEditingId(null);
     setFormEmploymentId('');
-    setFormDate(new Date().toISOString().split('T')[0]);
+    setFormDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()));
     setFormStatus('PRESENT');
     setFormHours('8.0');
     setFormError('');
@@ -92,16 +92,16 @@ export const ContractorAttendance: React.FC = () => {
         });
         setFormSuccess('Attendance recorded successfully');
       }
-      setTimeout(() => {
-        setShowForm(false);
-        loadData();
-      }, 1500);
+      setShowForm(false);
+      loadData();
     } catch (err: any) {
       setFormError(err.message || 'Failed to save attendance');
     }
   };
 
-  if (loading && attendances.length === 0) return <div className="p-4">Loading...</div>;
+  const alertError = (message: string) => setError(message);
+
+  if (loading && attendances.length === 0) return <div className="loading-state"><span className="spinner" /> Loading attendance…</div>;
 
   return (
     <div className="p-6">
@@ -128,7 +128,7 @@ export const ContractorAttendance: React.FC = () => {
             <option value="">All Workers</option>
             {workforce.map(w => (
               <option key={w.employmentId} value={w.employmentId}>
-                {w.workerName} ({w.jobTitle})
+                {w.workerName}{w.jobTitle ? ` (${w.jobTitle})` : ` — ${w.worksiteName}`}
               </option>
             ))}
           </select>
@@ -180,8 +180,30 @@ export const ContractorAttendance: React.FC = () => {
                       {att.status}
                     </span>
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap">{att.hoursWorked}</td>
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    {att.hoursWorked ?? '—'}
+                    {att.distanceMeters != null && (
+                      <div className="text-xs text-gray-500">
+                        GPS · {att.distanceMeters} m{att.approvedAt ? ' · approved' : ''}
+                      </div>
+                    )}
+                  </td>
                   <td className="px-6 py-4 whitespace-nowrap text-right">
+                    {att.distanceMeters != null && !att.approvedAt && (
+                      <button
+                        onClick={async () => {
+                          try {
+                            await contractorAttendanceService.approve(att.id);
+                            loadData();
+                          } catch (err) {
+                            alertError((err as Error).message);
+                          }
+                        }}
+                        className="text-green-700 hover:text-green-900 font-semibold mr-4"
+                      >
+                        Approve
+                      </button>
+                    )}
                     <button onClick={() => handleOpenEdit(att)} className="text-blue-600 hover:text-blue-900">Edit</button>
                   </td>
                 </tr>
@@ -212,7 +234,7 @@ export const ContractorAttendance: React.FC = () => {
                     <option value="">Select Worker</option>
                     {workforce.filter(w => w.status === 'ACTIVE').map(w => (
                       <option key={w.employmentId} value={w.employmentId}>
-                        {w.workerName} ({w.jobTitle})
+                        {w.workerName}{w.jobTitle ? ` (${w.jobTitle})` : ` — ${w.worksiteName}`}
                       </option>
                     ))}
                   </select>

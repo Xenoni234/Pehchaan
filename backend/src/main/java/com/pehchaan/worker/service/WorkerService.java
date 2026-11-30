@@ -52,6 +52,16 @@ public class WorkerService {
         return mapToDto(worker);
     }
     
+    @Transactional
+    public WorkerProfileDto updateEmergencyContact(UUID userId, com.pehchaan.worker.dto.EmergencyContactRequest request) {
+        Worker worker = workerRepository.findByUserId(userId)
+            .orElseThrow(() -> new com.pehchaan.worker.exception.WorkerNotFoundException("Worker profile not found for user"));
+        worker.setEmergencyName(request.name().trim());
+        worker.setEmergencyPhone(request.phone().replaceAll("[\\s-]", ""));
+        worker.setEmergencyRelationship(request.relationship());
+        return mapToDto(workerRepository.saveAndFlush(worker));
+    }
+
     private WorkerProfileDto mapToDto(Worker worker) {
         WorkerProfileDto dto = new WorkerProfileDto();
         dto.setId(worker.getId());
@@ -66,6 +76,10 @@ public class WorkerService {
         dto.setState(worker.getState());
         dto.setPostal(worker.getPostal());
         dto.setVerificationStatus(worker.getVerificationStatus() != null ? worker.getVerificationStatus() : "VERIFIED");
+        dto.setCategory(worker.getCategory());
+        dto.setEmergencyName(worker.getEmergencyName());
+        dto.setEmergencyPhone(worker.getEmergencyPhone());
+        dto.setEmergencyRelationship(worker.getEmergencyRelationship());
         return dto;
     }
 }

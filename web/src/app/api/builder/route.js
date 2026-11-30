@@ -34,6 +34,8 @@ export async function GET() {
         id: s.id,
         name: s.name,
         location: [s.city, s.state].filter(Boolean).join(', '),
+        latitude: s.latitude,
+        longitude: s.longitude,
         status: s.status,
         dailyWage: num(s.dailyWage),
         progressPercent: s.progressPercent,

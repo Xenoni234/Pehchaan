@@ -4,15 +4,21 @@ import { Icon, SectionHead, Badge } from "../../components/AppUI"
 import { EmploymentCard } from "../../components/shared/EmploymentCard"
 import { WorkerContextType } from "../../layouts/WorkerLayout"
 import { EmploymentDto, EmploymentService } from "../../data/services/employmentService"
+import { AttendanceService } from "../../data/services/attendanceService"
 
 const monthYearFormatter = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' })
 
 export default function Employment() {
-  const { setModal } = useOutletContext<WorkerContextType>()
+  const { showEmployment } = useOutletContext<WorkerContextType>()
   const [employments, setEmployments] = useState<EmploymentDto[]>([])
   const [loading, setLoading] = useState(true)
+  const [markedSites, setMarkedSites] = useState<Set<string> | null>(null)
 
   useEffect(() => {
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date())
+    AttendanceService.getMyAttendance()
+      .then((r) => setMarkedSites(new Set(r.attendance.filter((a) => a.attendanceDate === today).map((a) => a.worksiteName ?? ""))))
+      .catch(() => setMarkedSites(null))
     EmploymentService.getMyEmployments()
       .then(res => {
         setEmployments(res.employments)
@@ -25,7 +31,7 @@ export default function Employment() {
   }, [])
 
   if (loading) {
-    return <div style={{ padding: '2rem' }}>Loading employment data...</div>
+    return <div className="loading-state"><span className="spinner" /> Loading employment…</div>
   }
 
   const activeEmployments = employments.filter(e => e.status.toUpperCase() === 'ACTIVE')
@@ -48,7 +54,8 @@ export default function Employment() {
             <div key={emp.id} style={{ marginBottom: '1rem' }}>
               <EmploymentCard 
                 employment={emp}
-                onViewDetails={() => setModal("Employment details")} 
+                onViewDetails={() => showEmployment(emp)}
+                markedToday={markedSites ? markedSites.has(emp.projectName) : undefined}
               />
             </div>
           ))}

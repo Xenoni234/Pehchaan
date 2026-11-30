@@ -1,14 +1,16 @@
 import { useState, useEffect } from "react"
 import { useOutletContext } from "react-router-dom"
 import { SectionHead } from "../../components/AppUI"
-import { PaymentList, PaymentItem } from "../../components/shared/PaymentList"
+import { PaymentList, toPaymentItems } from "../../components/shared/PaymentList"
 import { WorkerContextType } from "../../layouts/WorkerLayout"
 import { wageService, WageRecord } from "../../data/services/wageService"
 import { Icon } from "../../components/AppUI"
+import PayoutRequest from "../../components/shared/PayoutRequest"
 
 export default function WagesPayments() {
   const [filter, setFilter] = useState("All payments")
-  const { setModal } = useOutletContext<WorkerContextType>()
+  const { showReceipt, notify, t } = useOutletContext<WorkerContextType>()
+  const [reloadKey, setReloadKey] = useState(0)
   
   const [wages, setWages] = useState<WageRecord[]>([])
   const [loading, setLoading] = useState(true)
@@ -36,7 +38,7 @@ export default function WagesPayments() {
     }
     fetchWages()
     return () => { mounted = false }
-  }, [])
+  }, [reloadKey])
 
   // Derive stats
   const pendingAmount = wages
@@ -50,13 +52,7 @@ export default function WagesPayments() {
   const totalEarnings = pendingAmount + receivedAmount
 
   // Map to PaymentItem expected by UI
-  const paymentItems: PaymentItem[] = wages.map(w => ({
-    title: "Wage payment",
-    project: w.worksiteName,
-    date: w.paymentDate ? new Date(w.paymentDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric'}) : new Date(w.periodEnd).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric'}),
-    amount: `₹${w.netAmount.toLocaleString('en-IN')}`,
-    status: w.paymentStatus
-  }))
+  const paymentItems = toPaymentItems(wages)
 
   if (loading) {
     return (
@@ -80,21 +76,22 @@ export default function WagesPayments() {
       <div className="welcome-row">
         <div>
           <span className="eyebrow">MY WORKER WORKSPACE</span>
-          <h1>Wages & payments</h1>
-          <p>Clarity on what you earn and what you receive.</p>
+          <h1>{t("Wages & payments")}</h1>
+          <p>{t("Clarity on what you earn and what you receive.")}</p>
         </div>
       </div>
+      <PayoutRequest notify={notify} onRequested={() => setReloadKey((k) => k + 1)} />
       <div className="earnings-summary">
         <div>
-          <span>Total earnings</span>
+          <span>{t("Total earnings")}</span>
           <strong>₹{totalEarnings.toLocaleString('en-IN')}</strong>
         </div>
         <div>
-          <span>Received</span>
+          <span>{t("Received")}</span>
           <strong>₹{receivedAmount.toLocaleString('en-IN')}</strong>
         </div>
         <div>
-          <span>Pending payments</span>
+          <span>{t("Pending payments")}</span>
           <strong>₹{pendingAmount.toLocaleString('en-IN')}</strong>
         </div>
       </div>
@@ -115,7 +112,10 @@ export default function WagesPayments() {
           filter={filter} 
           isOverview={false} 
           items={paymentItems}
-          onViewReceipt={(date) => setModal(`Payment receipt · ${date}`)}
+          onViewReceipt={(item) => {
+            const record = wages.find((w) => w.id === item.id)
+            if (record) showReceipt(record)
+          }}
         />
       </section>
     </>

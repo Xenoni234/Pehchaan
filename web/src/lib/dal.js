@@ -1,13 +1,29 @@
 import 'server-only';
 import { cache } from 'react';
+import { headers } from 'next/headers';
 import { NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
 import prisma from './prisma';
 import { createSupabaseServerClient } from './supabase/server';
 
-/** Verified Supabase Auth claims for this request, or null. */
+/**
+ * Verified Supabase Auth claims for this request, or null.
+ * Browsers on this site send the session cookie; the worker portal (another origin) sends
+ * `Authorization: Bearer <access token>` from the same Supabase project.
+ */
 export const getSession = cache(async () => {
-  const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase.auth.getClaims();
+  const bearer = (await headers()).get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1];
+  let result;
+  if (bearer) {
+    const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    result = await supabase.auth.getClaims(bearer);
+  } else {
+    const supabase = await createSupabaseServerClient();
+    result = await supabase.auth.getClaims();
+  }
+  const { data, error } = result;
   if (error || !data?.claims?.sub) return null;
   return { userId: data.claims.sub, role: data.claims.app_metadata?.role ?? null };
 });

@@ -68,8 +68,16 @@ export const createBookingSchema = z.object({
   workerUserId: uuid,
 });
 
-export const bookingActionSchema = z.object({
-  action: z.enum(['ACCEPT', 'DECLINE', 'START', 'COMPLETE', 'CANCEL']),
+export const bookingActionSchema = z
+  .object({
+    action: z.enum(['ACCEPT', 'DECLINE', 'START', 'COMPLETE', 'CANCEL', 'PAY']),
+    paymentMethod: z.enum(['CASH', 'UPI']).optional(),
+  })
+  .refine((d) => d.action !== 'PAY' || d.paymentMethod, { message: 'Choose how you paid' });
+
+export const locationSchema = z.object({
+  latitude: latSchema,
+  longitude: lngSchema,
 });
 
 export const reviewSchema = z

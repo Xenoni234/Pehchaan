@@ -56,12 +56,12 @@ export default function MyIdentity() {
           />
           <div className="info-list">
             {[
-              ["Full name", profile?.name || "Ramesh Kumar"],
+              ["Full name", profile?.name || "—"],
               ["Pehchaan ID", profile?.pehchaanId || "Pending verification"],
-              ["Occupation", "Mason · Construction"],
-              ["Location", profile?.city ? `${profile.city}, ${profile.state}` : "Pune, Maharashtra"],
-              ["Experience", "8 years"],
-              ["Mobile number", profile?.phone ? `+91 •••••• ${profile.phone.slice(-4)}` : "+91 •••••• 4829"],
+              ["Verification", profile?.verificationStatus === "VERIFIED" ? "Verified" : profile?.verificationStatus === "REJECTED" ? "Rejected" : "Pending"],
+              ["Location", profile?.city ? [profile.city, profile.state].filter(Boolean).join(", ") : "—"],
+              ["Email", profile?.email || "—"],
+              ["Mobile number", profile?.phone ? `+91 •••••• ${profile.phone.slice(-4)}` : "—"],
             ].map(([label, value]) => (
               <div key={label}>
                 <span>{label}</span>

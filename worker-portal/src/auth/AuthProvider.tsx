@@ -49,7 +49,7 @@ export function useAuth() {
   return ctx
 }
 
-export const WEB_URL = import.meta.env.VITE_WEB_URL || "http://localhost:3000"
+export const WEB_URL = import.meta.env.VITE_WEB_URL ?? "http://localhost:3000"
 
 export function homeFor(role: PortalRole | null) {
   return role === "CONTRACTOR" ? "/contractor" : "/"

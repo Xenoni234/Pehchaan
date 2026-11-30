@@ -10,4 +10,6 @@ import java.util.UUID;
 @Repository
 public interface WorkerSkillRepository extends JpaRepository<WorkerSkill, UUID> {
     List<WorkerSkill> findByWorkerIdOrderByCreatedAtDesc(UUID workerId);
+
+    boolean existsByWorkerIdAndMasterSkillId(UUID workerId, UUID skillId);
 }

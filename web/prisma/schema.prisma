@@ -9,7 +9,8 @@ datasource db {
 }
 
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
 }
 
 model User {
@@ -63,6 +64,9 @@ model Worker {
   isOnline           Boolean   @default(false) @map("is_online")
   ratingAvg          Float     @default(0) @map("rating_avg")
   ratingCount        Int       @default(0) @map("rating_count")
+  emergencyName         String?   @map("emergency_name") @db.VarChar(255)
+  emergencyPhone        String?   @map("emergency_phone") @db.VarChar(20)
+  emergencyRelationship String?   @map("emergency_relationship") @db.VarChar(50)
   createdAt          DateTime? @default(now()) @map("created_at") @db.Timestamptz(6)
 
   user          User?          @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -186,6 +190,8 @@ model Attendance {
   checkInLng     Float?    @map("check_in_lng")
   distanceMeters Int?      @map("distance_meters")
   wageRecordId   String?   @map("wage_record_id") @db.Uuid
+  approvedBy     String?   @map("approved_by") @db.Uuid
+  approvedAt     DateTime? @map("approved_at") @db.Timestamptz(6)
   createdAt      DateTime? @default(now()) @map("created_at") @db.Timestamptz(6)
 
   employment Employment  @relation(fields: [employmentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -227,6 +233,8 @@ model Booking {
   acceptedAt  DateTime? @map("accepted_at") @db.Timestamptz(6)
   startedAt   DateTime? @map("started_at") @db.Timestamptz(6)
   completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+  paidAt        DateTime? @map("paid_at") @db.Timestamptz(6)
+  paymentMethod String?   @map("payment_method") @db.VarChar(20) // CASH, UPI
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -276,6 +284,19 @@ model Review {
 
   @@index([revieweeId], map: "ix_reviews_reviewee")
   @@map("reviews")
+}
+
+// A worker applying to a contractor's open job (portal "Opportunities").
+model JobApplication {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  jobId     String   @map("job_id") @db.Uuid
+  workerId  String   @map("worker_id") @db.Uuid
+  status    String   @default("APPLIED") @db.VarChar(20)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([jobId, workerId])
+  @@index([jobId], map: "ix_job_applications_job")
+  @@map("job_applications")
 }
 
 // Shown in the worker portal's notification bell.

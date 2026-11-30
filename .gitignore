@@ -16,3 +16,6 @@ out/
 _backups/
 
 .DS_Store
+
+# Separate teammate repo (github.com/aayushg2006/Pehchaan) — not part of this project
+Pehchaan - V3/

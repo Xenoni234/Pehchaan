@@ -7,6 +7,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.multipart.MultipartFile;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.web.client.RestClientResponseException;
+
 import java.io.IOException;
 import java.util.Map;
 
@@ -25,6 +31,30 @@ public class SupabaseStorageService {
                 .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + properties.getServiceRoleKey())
                 .build();
         this.bucketName = properties.getStorage().getBucket();
+    }
+
+    private static final Logger log = LoggerFactory.getLogger(SupabaseStorageService.class);
+
+    /** Creates the private documents bucket on a fresh Supabase project, so uploads work out of the box. */
+    @EventListener(ApplicationReadyEvent.class)
+    public void ensureBucketExists() {
+        try {
+            restClient.get().uri("/storage/v1/bucket/" + bucketName).retrieve().toBodilessEntity();
+        } catch (RestClientResponseException notFound) {
+            try {
+                restClient.post()
+                        .uri("/storage/v1/bucket")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(Map.of("id", bucketName, "name", bucketName, "public", false))
+                        .retrieve()
+                        .toBodilessEntity();
+                log.info("Created Supabase Storage bucket '{}'", bucketName);
+            } catch (Exception e) {
+                log.warn("Could not create Supabase Storage bucket '{}': {}", bucketName, e.getMessage());
+            }
+        } catch (Exception e) {
+            log.warn("Could not check Supabase Storage bucket '{}': {}", bucketName, e.getMessage());
+        }
     }
 
     public void uploadFile(String path, MultipartFile file) throws IOException {
@@ -65,9 +95,12 @@ public class SupabaseStorageService {
                 
         if (response != null && response.containsKey("signedURL")) {
             String signedPath = response.get("signedURL");
-            // If the signedURL is a relative path starting with /storage, prepend the base URL
-            if (signedPath.startsWith("/")) {
+            // Supabase returns the signed path relative to the Storage API (e.g. /object/sign/...).
+            if (signedPath.startsWith("/storage/")) {
                 return baseUrl + signedPath;
+            }
+            if (signedPath.startsWith("/")) {
+                return baseUrl + "/storage/v1" + signedPath;
             }
             return signedPath;
         }

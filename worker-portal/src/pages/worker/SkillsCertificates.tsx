@@ -5,7 +5,7 @@ import { WorkerContextType } from "../../layouts/WorkerLayout"
 import { skillService, WorkerSkill } from "../../data/services/skillService"
 
 export default function SkillsCertificates() {
-  const { setModal } = useOutletContext<WorkerContextType>()
+  const { setModal, dataVersion } = useOutletContext<WorkerContextType>()
 
   const [skills, setSkills] = useState<WorkerSkill[]>([])
   const [loading, setLoading] = useState(true)
@@ -33,7 +33,7 @@ export default function SkillsCertificates() {
     }
     fetchSkills()
     return () => { mounted = false }
-  }, [])
+  }, [dataVersion])
 
   if (loading) {
     return (

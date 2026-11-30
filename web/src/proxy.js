@@ -1,14 +1,45 @@
 import { NextResponse } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
-import { ROLE_HOME } from '@/lib/constants';
+import { PORTAL_ROLES, PORTAL_URL, ROLE_HOME } from '@/lib/constants';
 
-// Refreshes the Supabase session cookies and does optimistic, role-based redirects.
-// Pages and API routes still verify the user against the database.
-const DASHBOARD_ROLE = Object.fromEntries(Object.entries(ROLE_HOME).map(([role, path]) => [path, role]));
+// 1. /api: CORS for the worker portal, which calls the jobs/attendance/payout APIs with a Bearer token.
+// 2. Pages: refreshes the Supabase session cookies and does optimistic, role-based redirects.
+//    Pages and API routes still verify the user against the database.
+
+const CORS_HEADERS = {
+  'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  'Access-Control-Max-Age': '600',
+  Vary: 'Origin',
+};
+
+function handleApi(request) {
+  const origin = request.headers.get('origin');
+  // Behind the docker gateway the portal is same-origin (PORTAL_URL is "/portal") and needs no CORS.
+  const allowed = /^https?:\/\//.test(PORTAL_URL) && origin === new URL(PORTAL_URL).origin;
+  if (request.method === 'OPTIONS') {
+    return new NextResponse(null, {
+      status: 204,
+      headers: { ...(allowed && { 'Access-Control-Allow-Origin': origin }), ...CORS_HEADERS },
+    });
+  }
+  const response = NextResponse.next();
+  if (allowed) {
+    response.headers.set('Access-Control-Allow-Origin', origin);
+    Object.entries(CORS_HEADERS).forEach(([key, value]) => response.headers.set(key, value));
+  }
+  return response;
+}
+
+// Web dashboards and the role allowed on each. Workers and contractors live in the worker portal.
+const DASHBOARDS = { '/customer': 'CUSTOMER', '/builder': 'BUILDER', '/admin': 'ADMIN' };
+const PORTAL_PATHS = ['/worker', '/contractor'];
 
 export async function proxy(request) {
-  let response = NextResponse.next({ request });
+  const { pathname, search } = request.nextUrl;
+  if (pathname.startsWith('/api/')) return handleApi(request);
 
+  let response = NextResponse.next({ request });
   const supabase = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
     cookies: {
       getAll() {
@@ -33,14 +64,16 @@ export async function proxy(request) {
     return res;
   };
 
-  const { pathname, search } = request.nextUrl;
-  const dashboard = Object.keys(DASHBOARD_ROLE).find(
-    (path) => pathname === path || pathname.startsWith(`${path}/`)
-  );
+  // Old /worker and /contractor links: hand workers and contractors over to the portal.
+  if (PORTAL_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
+    if (claims && PORTAL_ROLES.includes(role)) return redirect('/api/auth/portal');
+    return NextResponse.redirect(new URL(`${PORTAL_URL}/login`, request.url));
+  }
 
+  const dashboard = Object.keys(DASHBOARDS).find((p) => pathname === p || pathname.startsWith(`${p}/`));
   if (dashboard) {
     if (!claims) return redirect(`/auth?next=${encodeURIComponent(pathname + search)}`);
-    if (DASHBOARD_ROLE[dashboard] !== role) return redirect(ROLE_HOME[role] || '/');
+    if (DASHBOARDS[dashboard] !== role) return redirect(ROLE_HOME[role] || '/');
   }
 
   if (pathname === '/auth' && claims && ROLE_HOME[role]) {
@@ -51,5 +84,5 @@ export async function proxy(request) {
 }
 
 export const config = {
-  matcher: ['/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:png|svg|ico|jpg|jpeg|webp)$).*)'],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\.(?:png|svg|ico|jpg|jpeg|webp)$).*)'],
 };

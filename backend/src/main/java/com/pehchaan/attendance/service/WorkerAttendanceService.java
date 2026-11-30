@@ -35,7 +35,10 @@ public class WorkerAttendanceService {
                         a.getCheckIn(),
                         a.getCheckOut(),
                         a.getHoursWorked(),
-                        a.getStatus()
+                        a.getStatus(),
+                        a.getEmployment().getWorksite().getName(),
+                        a.getDistanceMeters(),
+                        a.getApprovedAt()
                 ))
                 .collect(Collectors.toList());
 

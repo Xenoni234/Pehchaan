@@ -1,0 +1,58 @@
+/* Job requests, GPS check-in, payouts and hire requests (pieces that come from the Pehchaan web app). */
+.work-banner { display: flex; gap: 12px; align-items: flex-start; padding: 15px 18px; border-radius: 6px; font-size: 12px; line-height: 1.6; margin-bottom: 20px; border: 1px solid; }
+.work-banner strong { display: block; font-size: 13px; margin-bottom: 2px; }
+.work-banner.warning { background: #fbf4ea; border-color: #efdcc0; color: #7d5a2c; }
+.work-banner.error { background: #fbefeb; border-color: #efcdc2; color: #8f3a22; }
+.work-banner.success { background: #edf4ef; border-color: #d6e7dc; color: #2f5c47; }
+.work-banner.info { background: #edf2f5; border-color: #d9e4ea; color: #3e5a6b; }
+
+.online-card { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 20px 22px; }
+.online-card h2 { font-size: 15px; }
+.online-card p { margin-top: 3px; }
+.online-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; background: #b8c0c4; vertical-align: 1px; }
+.online-dot.on { background: var(--success); box-shadow: 0 0 0 4px #32715a22; }
+.switch { position: relative; width: 52px; height: 30px; border-radius: 999px; background: #d6dde0; transition: background .2s; flex-shrink: 0; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: white; box-shadow: 0 1px 3px #0003; transition: transform .2s; }
+.switch.on { background: var(--success); }
+.switch.on::after { transform: translateX(22px); }
+.switch:disabled { opacity: .5; }
+
+.job-card { padding: 20px 22px; border-bottom: 1px solid var(--line); display: grid; gap: 12px; }
+.job-card:last-child { border-bottom: 0; }
+.job-card.new { background: #fdf8f5; border-left: 3px solid var(--accent); }
+.job-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.job-top h3 { font-size: 15px; }
+.job-top p { margin-top: 2px; }
+.job-rate { font-family: 'Manrope', sans-serif; font-size: 20px; font-weight: 750; color: var(--ink); white-space: nowrap; }
+.job-meta { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 12px; color: var(--muted); }
+.job-meta span { display: inline-flex; align-items: center; gap: 6px; }
+.job-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.job-actions .primary-button, .job-actions .secondary-button { font-size: 12px; }
+.danger-button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; border: 1px solid #e6c3b8; color: #a2452b; border-radius: 4px; padding: 11px 16px; font-size: 12px; background: white; }
+.danger-button:hover { background: #fbefeb; }
+
+.status-chip { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border-radius: 999px; font-size: 10px; font-weight: 650; letter-spacing: .4px; white-space: nowrap; }
+.status-chip.REQUESTED, .status-chip.PENDING { background: #fbf0e6; color: #a06a2b; }
+.status-chip.ACCEPTED, .status-chip.IN_PROGRESS { background: #edf2f5; color: #3f6378; }
+.status-chip.COMPLETED, .status-chip.PAID { background: #edf4ef; color: #2f6b52; }
+.status-chip.DECLINED, .status-chip.REJECTED { background: #fbefeb; color: #a2452b; }
+.status-chip.CANCELLED { background: #f1f3f5; color: #7a858c; }
+
+.steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.steps span { font-size: 10px; color: #a3abb0; text-align: center; }
+.steps span::before { content: ""; display: block; height: 4px; border-radius: 3px; background: #e6eaec; margin-bottom: 6px; }
+.steps span.done { color: var(--ink); font-weight: 600; }
+.steps span.done::before { background: var(--accent); }
+
+.checkin-card { display: grid; gap: 14px; padding: 20px 22px; border-bottom: 1px solid var(--line); }
+.checkin-card:last-child { border-bottom: 0; }
+.work-tabs { display: flex; gap: 8px; padding: 14px 20px; border-bottom: 1px solid #f0f1f3; }
+.work-tabs button { font-size: 12px; padding: 8px 14px; border-radius: 4px; color: var(--muted); }
+.work-tabs button.selected { background: #f6ece7; color: var(--accent); font-weight: 600; }
+.work-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: white; font-size: 10px; font-weight: 700; margin-left: 6px; }
+.nav-count.live { background: var(--accent); color: white; }
+
+@media (max-width: 760px) {
+  .online-card { flex-direction: row; }
+  .job-top { flex-direction: column; }
+}

@@ -6,6 +6,9 @@ export interface WorksiteResponse {
   city: string;
   state: string;
   status: string;
+  latitude: number | null;
+  longitude: number | null;
+  dailyWage: number | null;
 }
 
 export interface WorksitesListResponse {
@@ -16,12 +19,18 @@ export interface WorksiteCreateRequest {
   name: string;
   city: string;
   state: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  dailyWage?: number | null;
 }
 
 export interface WorksiteUpdateRequest {
   name: string;
   city: string;
   state: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  dailyWage?: number | null;
 }
 
 export const worksiteService = {

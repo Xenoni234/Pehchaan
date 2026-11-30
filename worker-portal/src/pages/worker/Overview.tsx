@@ -1,15 +1,47 @@
+import { useEffect, useState } from "react"
 import { useNavigate, useOutletContext } from "react-router-dom"
 import { Icon } from "../../components/AppUI"
 import { IdentityCard, identityText } from "../../components/shared/IdentityCard"
 import { EmploymentCard } from "../../components/shared/EmploymentCard"
-import { PaymentList } from "../../components/shared/PaymentList"
+import { PaymentList, toPaymentItems } from "../../components/shared/PaymentList"
+import { EmploymentService, type EmploymentDto } from "../../data/services/employmentService"
+import { wageService, type WageRecord } from "../../data/services/wageService"
+import { AttendanceService, type AttendanceDto } from "../../data/services/attendanceService"
+import { skillService } from "../../data/services/skillService"
+import { schemeService } from "../../data/services/schemeService"
 import { SectionHead } from "../../components/AppUI"
 import { WorkerContextType } from "../../layouts/WorkerLayout"
 import { sitePhoto } from "../../data/mockData"
 
 export default function Overview() {
   const navigate = useNavigate()
-  const { language, setModal, emergencyContact, notify, profile } = useOutletContext<WorkerContextType>()
+  const { language, setModal, notify, profile, showEmployment, t } = useOutletContext<WorkerContextType>()
+  const emergencyContact = profile?.emergencyName ? { name: profile.emergencyName, phone: profile.emergencyPhone ?? "" } : null
+  const [employments, setEmployments] = useState<EmploymentDto[] | null>(null)
+  const [wages, setWages] = useState<WageRecord[]>([])
+  const [attendance, setAttendance] = useState<AttendanceDto[]>([])
+  const [verifiedSkills, setVerifiedSkills] = useState<number | null>(null)
+  const [schemeCount, setSchemeCount] = useState<number | null>(null)
+
+  useEffect(() => {
+    // Each panel loads independently so one failing API doesn't blank the whole page.
+    EmploymentService.getMyEmployments().then((r) => setEmployments(r.employments)).catch(() => setEmployments([]))
+    wageService.getMyWages().then((r) => setWages(r.wages)).catch(() => {})
+    AttendanceService.getMyAttendance().then((r) => setAttendance(r.attendance)).catch(() => {})
+    skillService.getMySkills().then((r) => setVerifiedSkills(r.skills.filter((s) => s.verificationStatus === "VERIFIED").length)).catch(() => setVerifiedSkills(0))
+    schemeService.getMySchemes().then((r) => setSchemeCount(r.schemes.length)).catch(() => setSchemeCount(0))
+  }, [])
+
+  const now = new Date()
+  const thisMonth = (d: string) => {
+    const x = new Date(d)
+    return x.getFullYear() === now.getFullYear() && x.getMonth() === now.getMonth()
+  }
+  const daysThisMonth = attendance.filter((a) => a.status === "PRESENT" && thisMonth(a.attendanceDate)).length
+  const earnedThisMonth = wages.filter((w) => thisMonth(w.periodEnd)).reduce((s, w) => s + Number(w.netAmount), 0)
+  const currentJob = employments?.find((e) => e.status === "ACTIVE") ?? null
+  const dailyWage = currentJob?.wageAmount
+  const pad = (n: number | null) => (n === null ? "—" : String(n).padStart(2, "0"))
 
   const go = (next: string) => {
     navigate(`/${next.replace(/\s+/g, '-').toLowerCase()}`)
@@ -37,14 +69,14 @@ export default function Overview() {
         <div>
           <div className="eyebrow">YOUR WORKER WORKSPACE</div>
           <h1>
-            {language === "English" ? `Namaste, ${profile?.name?.split(' ')[0] || 'Ramesh'}` : `नमस्ते, ${profile?.name?.split(' ')[0] || 'रमेश'}`}{" "}
+            {language === "English" ? `Namaste${profile?.name ? `, ${profile.name.split(' ')[0]}` : ''}` : `नमस्ते${profile?.name ? `, ${profile.name.split(' ')[0]}` : ''}`}{" "}
             <span className="greeting-dot" />
           </h1>
-          <p>Here's a look at your work, your progress, and what's next.</p>
+          <p>{t("Here's a look at your work, your progress, and what's next.")}</p>
         </div>
         <div className="date-label">
           <Icon name="calendar" size={16} />
-          <span>Wednesday, 25 June 2025</span>
+          <span>{now.toLocaleDateString(language === "English" ? "en-IN" : "hi-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</span>
         </div>
       </div>
       <section className="hero-banner">
@@ -76,29 +108,29 @@ export default function Overview() {
         {[
           {
             icon: "work",
-            label: "Days worked this month",
-            value: "24",
-            note: "of 26 working days",
+            label: t("Days worked this month"),
+            value: pad(daysThisMonth),
+            note: "Days marked present",
             tone: "blue",
           },
           {
             icon: "wallet",
-            label: "Earnings this month",
-            value: "₹19,200",
-            note: "₹800 daily wage",
+            label: t("Earnings this month"),
+            value: `₹${earnedThisMonth.toLocaleString("en-IN")}`,
+            note: dailyWage ? `₹${dailyWage} daily wage` : "From your wage records",
             tone: "green",
           },
           {
             icon: "skill",
-            label: "Verified skills",
-            value: "03",
+            label: t("Verified skills"),
+            value: pad(verifiedSkills),
             note: "Your experience, recognised",
             tone: "orange",
           },
           {
             icon: "shield",
-            label: "Eligible welfare schemes",
-            value: "04",
+            label: t("Welfare schemes for you"),
+            value: pad(schemeCount),
             note: "Support for you & your family",
             tone: "purple",
           },
@@ -130,33 +162,33 @@ export default function Overview() {
         <div className="main-column">
           <section className="panel">
             <SectionHead
-              title="Your current employment"
+              title={t("Your current employment")}
               link="View all"
               onClick={() => go("Employment")}
             />
-            <EmploymentCard 
-              employment={{
-                id: "mock",
-                projectName: "Skyline Residency",
-                contractorName: "Sharma Constructions Pvt. Ltd.",
-                location: "Hinjewadi, Pune",
-                role: "Mason",
-                wageAmount: 800,
-                wageType: "DAY",
-                startDate: "2025-06-02",
-                endDate: null,
-                status: "ACTIVE"
-              }}
-              onViewDetails={() => setModal("Employment details")} 
-            />
+            {employments === null ? (
+              <p style={{ padding: "20px" }}>Loading…</p>
+            ) : currentJob ? (
+              <EmploymentCard
+                employment={currentJob}
+                onViewDetails={() => showEmployment(currentJob)}
+                markedToday={attendance.some((a) => a.attendanceDate === new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date()) && a.worksiteName === currentJob.projectName)}
+              />
+            ) : (
+              <div className="empty-state">
+                <Icon name="work" />
+                <h3>No active employment</h3>
+                <p>When a contractor adds you to their workforce, it will appear here.</p>
+              </div>
+            )}
           </section>
           <section className="panel payments-panel">
             <SectionHead
-              title="Recent payments"
+              title={t("Recent payments")}
               link="View all payments"
               onClick={() => go("Wages & payments")}
             />
-            <PaymentList filter="All payments" isOverview={true} />
+            <PaymentList filter="All payments" isOverview={true} items={toPaymentItems(wages.slice(0, 3))} />
             <div className="secure-note">
               <Icon name="shield" size={14} /> Your wage records are secure and
               always available.
@@ -180,7 +212,7 @@ export default function Overview() {
         </div>
         <div className="side-column">
           <section className="panel identity-panel">
-            <SectionHead title="Your Pehchaan" />
+            <SectionHead title={t("Your Pehchaan")} />
             <IdentityCard profile={profile} />
             <div className="identity-actions">
               <button onClick={download}>

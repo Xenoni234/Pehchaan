@@ -6,6 +6,7 @@ export const navigation: {
   group?: string
 }[] = [
   { label: "Overview", icon: "home" },
+  { label: "Job requests", icon: "bell" },
   { label: "My identity", icon: "identity" },
   { label: "Employment", icon: "work", group: "MY LIVELIHOOD" },
   { label: "Attendance", icon: "calendar" },
@@ -22,6 +23,7 @@ export const contractorNavigation: {
   group?: string
 }[] = [
   { label: "Overview", icon: "home" },
+  { label: "Hire requests", icon: "bell" },
   { label: "Profile", icon: "identity", group: "MANAGEMENT" },
   { label: "Worksites", icon: "work" },
   { label: "Jobs", icon: "work" },
@@ -30,8 +32,8 @@ export const contractorNavigation: {
   { label: "Wages", icon: "wallet" },
 ]
 
-export const portrait = "/images/worker-portrait.jpg"
-export const sitePhoto = "/images/construction-workers.jpg"
+export const portrait = `${import.meta.env.BASE_URL}images/worker-portrait.jpg`
+export const sitePhoto = `${import.meta.env.BASE_URL}images/construction-workers.jpg`
 
 export const sections = [
   "01 Foundations",

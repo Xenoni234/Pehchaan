@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react"
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom"
-import { Alert, Button, Field, Logo, Text, Icon } from "../../components/ui"
 import { supabase } from "../../data/services/supabaseClient"
 import { homeFor, useAuth, WEB_URL, type PortalRole } from "../../auth/AuthProvider"
+import "../../auth/auth.css"
 
 export default function Login() {
   const { session, role } = useAuth()
@@ -38,40 +38,56 @@ export default function Login() {
   }
 
   return (
-    <div className="auth-shell">
-      <main className="auth-layout">
-        <aside className="auth-story">
-          <Logo light />
-          <Text as="h1" variant="display">
+    <div className="pa-shell">
+      <aside className="pa-story">
+        <a className="pa-logo" href={WEB_URL || "/"} style={{ color: "white", textDecoration: "none" }}>
+          <span className="pa-logo-mark" aria-hidden>
+            <svg viewBox="0 0 32 32" fill="none" width="22" height="22">
+              <path d="M7 26V14a9 9 0 0 1 18 0v12M12 25V14a4 4 0 0 1 8 0v12M16 16v10" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+              <path d="M3 19v-5a13 13 0 0 1 26 0v5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+          </span>
+          Pehchaan
+        </a>
+        <div>
+          <h1>
             Your identity.
             <br />
-            Your work.
+            Your work. <span>Your future.</span>
+          </h1>
+          <p>A trusted home for your work record, wages, skills and the welfare schemes meant for you.</p>
+        </div>
+        <span className="pa-badge">🛡️ Built for people who build our nation.</span>
+      </aside>
+
+      <main className="pa-panel">
+        <div className="pa-card">
+          <span className="pa-eyebrow">PEHCHAAN PORTAL</span>
+          <h2>Good to have you back.</h2>
+          <p>Log in to your worker or contractor workspace.</p>
+
+          {error && <div className="pa-error" role="alert">{error}</div>}
+
+          <form className="pa-form" onSubmit={submit}>
+            <div>
+              <label className="pa-label" htmlFor="pa-email">Email</label>
+              <input id="pa-email" className="pa-input" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            </div>
+            <div>
+              <label className="pa-label" htmlFor="pa-password">Password</label>
+              <input id="pa-password" className="pa-input" type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            </div>
+            <button className="pa-button" type="submit" disabled={loading}>
+              {loading ? "Logging in…" : "Log in"}
+            </button>
+          </form>
+
+          <div className="pa-divider" />
+          <p className="pa-foot">
+            New to Pehchaan? <a href={`${WEB_URL}/auth?mode=signup&role=WORKER`}>Create an account</a>
             <br />
-            <span>Your future.</span>
-          </Text>
-          <Text variant="body-large">A trusted home for your work, your skills, and the possibilities ahead.</Text>
-          <div className="auth-story-photo">
-            <img src="/images/construction-workers.jpg" alt="A team of construction workers in India" />
-          </div>
-          <span>
-            <Icon name="shield" size={18} /> Built for people who build our nation.
-          </span>
-        </aside>
-        <div className="auth-form-panel">
-          <div className="auth-form-inner">
-            <Text variant="label" className="eyebrow">WELCOME TO PEHCHAAN</Text>
-            <Text as="h2" variant="h1">Good to have you back.</Text>
-            <Text variant="body">Login to your worker or contractor workspace.</Text>
-            {error && <Alert tone="error">{error}</Alert>}
-            <form onSubmit={submit} style={{ display: "grid", gap: "1rem", marginTop: "1rem" }}>
-              <Field label="Email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-              <Field label="Password" type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-              <Button type="submit" loading={loading}>Login</Button>
-            </form>
-            <Text variant="body" className="muted" >
-              New to Pehchaan? <a href={`${WEB_URL}/auth?mode=signup&role=WORKER`}>Create an account</a>
-            </Text>
-          </div>
+            Customer, builder or admin? <a href={`${WEB_URL}/auth`}>Go to the main app</a>
+          </p>
         </div>
       </main>
     </div>

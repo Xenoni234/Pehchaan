@@ -16,6 +16,27 @@ export async function PATCH(request, { params }) {
     const booking = await prisma.booking.findUnique({ where: { id } });
     if (!booking) return jsonError('Booking not found', 404);
 
+    // Payment is recorded on a completed booking; it doesn't change the job status.
+    if (data.action === 'PAY') {
+      if (user.role !== 'CUSTOMER' || booking.customerId !== user.id) {
+        return jsonError('You cannot perform this action on this booking', 403);
+      }
+      if (booking.status !== 'COMPLETED') return jsonError('You can pay once the job is completed', 409);
+      const { count } = await prisma.booking.updateMany({
+        where: { id, paidAt: null },
+        data: { paidAt: new Date(), paymentMethod: data.paymentMethod },
+      });
+      if (count === 0) return jsonError('This booking is already marked as paid', 409);
+      await notify(booking.workerId, {
+        type: 'PAYMENT',
+        title: 'Payment received',
+        message: `${user.name || 'The customer'} marked ₹${Number(booking.rate)} as paid by ${data.paymentMethod === 'UPI' ? 'UPI' : 'cash'}.`,
+        priority: 'HIGH',
+        actionUrl: '/job-requests',
+      });
+      return NextResponse.json({ id, status: booking.status, paidAt: new Date().toISOString() });
+    }
+
     const check = checkTransition(booking, data.action, user);
     if (check.error) return jsonError(check.error, check.status);
     const { transition } = check;

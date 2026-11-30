@@ -161,7 +161,13 @@ async function main() {
     );
   }
 
-  // 3. Sites, contracts, assignments, attendance, bookings and reviews — only on first run.
+  // 3. Welfare schemes and the skills catalogue (shown in the worker portal). Matched by name.
+  await seedSchemesAndSkills(workers);
+
+  // 3b. Open site jobs for the portal's Opportunities page (matched by title + site).
+  await seedOpenJobs(contractors);
+
+  // 4. Sites, contracts, assignments, attendance, bookings and reviews — only on first run.
   if (await prisma.worksite.count({ where: { builderId: builders[0].id } })) {
     console.log('Demo sites already exist — skipping site and booking data.');
     return;
@@ -259,6 +265,154 @@ async function main() {
   }
 
   console.log('Demo data created.');
+}
+
+async function seedOpenJobs(contractors) {
+  const openings = [
+    { contractor: 0, site: 'Andheri Heights Phase 1', title: 'Electrician — wiring crew', type: 'DAILY', wage: 700, description: 'Concealed wiring for floors 6–9. Own tools preferred.' },
+    { contractor: 0, site: 'Kurla Central Mall', title: 'Mason — foundation work', type: 'CONTRACT', wage: 750, description: '3-month foundation and block-work contract. Safety kit provided.' },
+    { contractor: 1, site: 'Powai Lakeside Towers', title: 'Painter — interior finishing', type: 'DAILY', wage: 600, description: 'Putty, primer and two coats on finished flats.' },
+  ];
+  for (const o of openings) {
+    const contractor = contractors[o.contractor].profile;
+    const site = await prisma.worksite.findFirst({ where: { name: o.site } });
+    if (!site) continue;
+    const exists = await prisma.job.findFirst({ where: { worksiteId: site.id, title: o.title } });
+    if (exists) continue;
+    await prisma.job.create({
+      data: {
+        contractorId: site.contractorId || contractor.id,
+        worksiteId: site.id,
+        title: o.title,
+        description: o.description,
+        employmentType: o.type,
+        wageType: 'DAILY',
+        wageAmount: o.wage,
+        status: 'OPEN',
+        startDate: daysAgo(-3),
+      },
+    });
+  }
+}
+
+const SCHEMES = [
+  {
+    name: 'e-Shram Registration',
+    shortDescription: 'National database of unorganised workers. Registered workers get an e-Shram card with a Universal Account Number (UAN).',
+    provider: 'Ministry of Labour & Employment',
+    category: 'REGISTRATION',
+    officialUrl: 'https://eshram.gov.in',
+    eligibilitySummary: 'Unorganised workers aged 16–59 who are not EPFO/ESIC members and do not pay income tax.',
+    benefitsSummary: 'e-Shram card and UAN; a single gateway to social-security schemes for unorganised workers.',
+    applicationMethod: 'ONLINE',
+  },
+  {
+    name: 'PM Shram Yogi Maan-dhan (PM-SYM)',
+    shortDescription: 'Voluntary, contributory pension scheme for unorganised workers.',
+    provider: 'Ministry of Labour & Employment',
+    category: 'PENSION',
+    officialUrl: 'https://maandhan.in',
+    eligibilitySummary: 'Unorganised workers aged 18–40 with monthly income up to ₹15,000.',
+    benefitsSummary: 'Assured pension of ₹3,000 per month after age 60; the government matches your monthly contribution.',
+    applicationMethod: 'ONLINE',
+  },
+  {
+    name: 'PM Suraksha Bima Yojana (PMSBY)',
+    shortDescription: 'Low-cost accident insurance, renewed every year through your bank account.',
+    provider: 'Department of Financial Services',
+    category: 'INSURANCE',
+    officialUrl: 'https://jansuraksha.gov.in',
+    eligibilitySummary: 'Anyone aged 18–70 with a savings bank account.',
+    benefitsSummary: '₹2 lakh cover for accidental death or full disability, ₹1 lakh for partial disability, for ₹20 a year.',
+    applicationMethod: 'BANK',
+  },
+  {
+    name: 'PM Jeevan Jyoti Bima Yojana (PMJJBY)',
+    shortDescription: 'Affordable life insurance, renewed every year through your bank account.',
+    provider: 'Department of Financial Services',
+    category: 'INSURANCE',
+    officialUrl: 'https://jansuraksha.gov.in',
+    eligibilitySummary: 'Anyone aged 18–50 with a savings bank account.',
+    benefitsSummary: '₹2 lakh life cover for death due to any cause, for ₹436 a year.',
+    applicationMethod: 'BANK',
+  },
+  {
+    name: 'Ayushman Bharat PM-JAY',
+    shortDescription: 'Cashless health cover for hospital treatment at empanelled hospitals.',
+    provider: 'National Health Authority',
+    category: 'HEALTH',
+    officialUrl: 'https://pmjay.gov.in',
+    eligibilitySummary: 'Families identified as eligible under the scheme; check your eligibility on the official website.',
+    benefitsSummary: 'Health cover of up to ₹5 lakh per family per year for secondary and tertiary care.',
+    applicationMethod: 'ONLINE',
+  },
+  {
+    name: 'Maharashtra BOCW Welfare Board Registration',
+    shortDescription: 'Registration with the Building and Other Construction Workers Welfare Board, Maharashtra.',
+    provider: 'Government of Maharashtra',
+    category: 'WELFARE',
+    officialUrl: 'https://mahabocw.in',
+    eligibilitySummary: 'Construction workers aged 18–60 who worked at least 90 days in the last 12 months.',
+    benefitsSummary: 'Access to the board\'s education, health, housing and safety-kit assistance for registered workers and their families.',
+    applicationMethod: 'ONLINE',
+  },
+];
+
+const SKILLS = [
+  ['Electrical wiring', 'Electrician', 'Domestic and site wiring, fittings and fault finding'],
+  ['Plumbing', 'Plumber', 'Pipe fitting, sanitary installation and leak repair'],
+  ['Carpentry', 'Carpenter', 'Shuttering, door and window frames, furniture'],
+  ['Masonry', 'Mason', 'Brickwork, block work and plastering'],
+  ['Painting', 'Painter', 'Surface preparation, interior and exterior painting'],
+  ['Bar bending', 'Naka Worker', 'Cutting, bending and tying reinforcement steel'],
+  ['Tiling', 'Mason', 'Floor and wall tiling'],
+  ['Site safety', 'General', 'Safe working at height and use of protective equipment'],
+];
+
+async function seedSchemesAndSkills(workers) {
+  for (const scheme of SCHEMES) {
+    const existing = await prisma.governmentScheme.findFirst({ where: { name: scheme.name } });
+    if (!existing) await prisma.governmentScheme.create({ data: { ...scheme, status: 'ACTIVE' } });
+  }
+
+  const skillIds = {};
+  for (const [name, category, description] of SKILLS) {
+    const skill = await prisma.masterSkill.upsert({
+      where: { name },
+      create: { name, category, description, status: 'ACTIVE' },
+      update: {},
+    });
+    skillIds[name] = skill.id;
+  }
+
+  // Verified workers get their trade skill plus site safety; pending workers' skills await verification.
+  const tradeSkill = { Electrician: 'Electrical wiring', Plumber: 'Plumbing', Carpenter: 'Carpentry', Mason: 'Masonry', Painter: 'Painting', 'Naka Worker': 'Bar bending' };
+  const levels = ['EXPERT', 'ADVANCED', 'INTERMEDIATE'];
+  for (const [i, { profile }] of workers.entries()) {
+    const verified = profile.verificationStatus === 'VERIFIED';
+    const entries = [[tradeSkill[profile.category], levels[i % 3]], ['Site safety', 'INTERMEDIATE']];
+    for (const [skillName, level] of entries) {
+      await prisma.workerSkill.upsert({
+        where: { workerId_skillId: { workerId: profile.id, skillId: skillIds[skillName] } },
+        create: {
+          workerId: profile.id,
+          skillId: skillIds[skillName],
+          proficiencyLevel: level,
+          verificationStatus: verified ? 'VERIFIED' : 'PENDING',
+          verifiedAt: verified ? new Date() : null,
+        },
+        update: {},
+      });
+    }
+  }
+
+  // One application in progress so the portal shows a real status.
+  const pmsym = await prisma.governmentScheme.findFirst({ where: { name: SCHEMES[1].name } });
+  await prisma.workerScheme.upsert({
+    where: { workerId_schemeId: { workerId: workers[0].profile.id, schemeId: pmsym.id } },
+    create: { workerId: workers[0].profile.id, schemeId: pmsym.id, status: 'UNDER_REVIEW', submittedAt: new Date(), lastUpdatedAt: new Date() },
+    update: {},
+  });
 }
 
 main()

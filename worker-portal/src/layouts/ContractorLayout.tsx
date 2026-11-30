@@ -1,9 +1,12 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { Outlet, useNavigate, useLocation } from "react-router-dom"
 import { Icon, Logo } from "../components/AppUI"
 import { contractorNavigation } from "../data/mockData"
 import { contractorService, ContractorProfileResponse } from "../data/services/contractorService"
-import { useAuth, WEB_URL } from "../auth/AuthProvider"
+import { useAuth } from "../auth/AuthProvider"
+import { notificationService, type NotificationResponse } from "../data/services/notificationService"
+import { NotificationsPanel } from "../components/worker/WorkerModals"
+import { initialsOf } from "../components/shared/IdentityCard"
 
 export type ContractorContextType = {
   notify: (message: string) => void
@@ -15,11 +18,9 @@ export default function ContractorLayout() {
   const navigate = useNavigate()
   const location = useLocation()
   
-  // If we are at /contractor, default to Overview. Otherwise extract page from URL.
-  const routeEnd = location.pathname.split('/').pop()?.toLowerCase() || ""
-  const page = routeEnd === "contractor" 
-    ? "Overview" 
-    : contractorNavigation.find(n => n.label.replace(/\s+/g, '-').toLowerCase() === routeEnd)?.label || "Overview"
+  // The section is the first segment after /contractor, so detail pages (e.g. /contractor/jobs/123) keep their nav item.
+  const section = decodeURIComponent(location.pathname.split("/contractor")[1]?.split("/")[1] || "").toLowerCase()
+  const page = contractorNavigation.find((n) => n.label.replace(/\s+/g, "-").toLowerCase() === section)?.label || "Overview"
   
   const { signOut } = useAuth()
   const [toast, setToast] = useState("")
@@ -31,6 +32,27 @@ export default function ContractorLayout() {
       .then(setProfile)
       .catch(console.error)
   }, [])
+
+  const [bellOpen, setBellOpen] = useState(false)
+  const [notifications, setNotifications] = useState<NotificationResponse[]>([])
+  const [notificationError, setNotificationError] = useState<string | null>(null)
+  const [loadingNotifications, setLoadingNotifications] = useState(false)
+  const loadNotifications = useCallback(() => {
+    setLoadingNotifications(true)
+    notificationService
+      .getMyNotifications()
+      .then((r) => {
+        setNotifications(r.notifications)
+        setNotificationError(null)
+      })
+      .catch((err) => setNotificationError((err as Error).message))
+      .finally(() => setLoadingNotifications(false))
+  }, [])
+  useEffect(() => {
+    loadNotifications()
+    const id = window.setInterval(() => document.visibilityState === "visible" && loadNotifications(), 30000)
+    return () => window.clearInterval(id)
+  }, [loadNotifications, location.pathname])
 
   const notify = (message: string) => {
     setToast(message)
@@ -72,19 +94,16 @@ export default function ContractorLayout() {
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <a className="nav-item" href={WEB_URL + "/contractor"}>
-            <Icon name="arrow" size={18} /> Builder hire requests
-          </a>
           <button
             className="sidebar-profile"
             title="Log out"
             onClick={async () => {
               await signOut()
-              navigate("/login", { replace: true })
+              window.location.replace(`${import.meta.env.BASE_URL}login`)
             }}
           >
             <span style={{ paddingLeft: '8px' }}>
-              <strong>{profile?.companyName || "Contractor Name"}</strong>
+              <strong>{profile?.companyName || "Contractor"}</strong>
               <small>Contractor account</small>
             </span>
             <Icon name="logout" size={17} />
@@ -106,14 +125,12 @@ export default function ContractorLayout() {
             <strong>{page}</strong>
           </div>
           <div className="header-actions">
-            <button
-              className="header-avatar"
-              aria-label="Your profile"
-              onClick={() => go("Profile")}
-            >
-              <div style={{width: 32, height: 32, borderRadius: '50%', background: '#ccc', display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
-                <Icon name="identity" size={16} />
-              </div>
+            <button className="notification-button icon-button" aria-label="Notifications" onClick={() => setBellOpen(true)}>
+              <Icon name="bell" size={20} />
+              {notifications.some((n) => !n.isRead) && <i />}
+            </button>
+            <button className="header-avatar" aria-label="Company profile" onClick={() => go("Profile")}>
+              <span className="avatar-initials" style={{ width: 34, height: 34, fontSize: 12 }}>{initialsOf(profile?.companyName)}</span>
             </button>
           </div>
         </header>
@@ -124,7 +141,7 @@ export default function ContractorLayout() {
               <Icon name="shield" size={13} /> Powered by Pehchaan
             </span>
             <div>
-              <span>© 2025 Pehchaan</span>
+              <span>© {new Date().getFullYear()} Pehchaan</span>
             </div>
           </footer>
         </main>
@@ -140,6 +157,31 @@ export default function ContractorLayout() {
           >
             <Icon name="close" size={16} />
           </button>
+        </div>
+      )}
+      {bellOpen && (
+        <div className="modal-backdrop" onClick={() => setBellOpen(false)}>
+          <section className="modal" role="dialog" aria-modal="true" aria-labelledby="bell-title" onClick={(e) => e.stopPropagation()}>
+            <button className="modal-close icon-button" aria-label="Close" onClick={() => setBellOpen(false)}>
+              <Icon name="close" />
+            </button>
+            <h2 id="bell-title">Notifications</h2>
+            <NotificationsPanel
+              items={notifications}
+              loading={loadingNotifications}
+              error={notificationError}
+              onMarkAll={async () => {
+                await notificationService.markAllRead().catch(() => {})
+                loadNotifications()
+              }}
+              onOpen={async (n) => {
+                if (!n.isRead) await notificationService.markRead(n.id).catch(() => {})
+                loadNotifications()
+                setBellOpen(false)
+                if (n.actionUrl) navigate(n.actionUrl)
+              }}
+            />
+          </section>
         </div>
       )}
     </div>

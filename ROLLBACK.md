@@ -36,10 +36,10 @@ export PGPASSWORD="$DB_PASSWORD"
 CONN="postgresql://$DB_USER@$(echo "$DB_URL" | sed -E 's#^jdbc:postgresql://##; s#\?.*##')?sslmode=require"
 
 # 1. Optional dry run (changes nothing):
-(sed 's/^COMMIT;$/ROLLBACK;/' ../rollback/rollback_v12.sql) | psql "$CONN" -v ON_ERROR_STOP=1
+(sed 's/^COMMIT;$/ROLLBACK;/' ../rollback/rollback_v13.sql) | psql "$CONN" -v ON_ERROR_STOP=1
 
 # 2. Apply:
-psql "$CONN" -v ON_ERROR_STOP=1 -f ../rollback/rollback_v12.sql
+psql "$CONN" -v ON_ERROR_STOP=1 -f ../rollback/rollback_v13.sql
 
 # 3. Remove the logins created by the merge, and the role tag added to the 4 original accounts:
 cd .. && node --env-file=web/.env rollback/delete_demo_auth_users.mjs          # shows what it would do

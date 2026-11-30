@@ -13,5 +13,5 @@ export async function GET(request) {
   const supabase = await createSupabaseServerClient();
   const { data } = await supabase.auth.getSession(); // identity already verified by getCurrentUser()
   if (!data.session) return NextResponse.redirect(new URL('/auth', request.url));
-  return NextResponse.redirect(portalHandoffUrl(data.session));
+  return NextResponse.redirect(new URL(portalHandoffUrl(data.session), request.url));
 }

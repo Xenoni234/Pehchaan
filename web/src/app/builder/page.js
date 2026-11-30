@@ -1,6 +1,11 @@
 'use client';
 import { useState } from 'react';
-import { api, getBrowserLocation } from '@/lib/api-client';
+import { api } from '@/lib/api-client';
+import dynamic from 'next/dynamic';
+import LocationPicker from '@/components/LocationPicker';
+import ConfirmModal from '@/components/ConfirmModal';
+
+const DynamicMap = dynamic(() => import('@/components/Map'), { ssr: false });
 import { usePolling } from '@/hooks/usePolling';
 import { formatRupees } from '@/lib/constants';
 import Modal from '@/components/Modal';
@@ -12,26 +17,22 @@ import { RatingText } from '@/components/StarRating';
 const CONTRACT_BADGE = { PENDING: 'badge-amber', ACCEPTED: 'badge-green', REJECTED: 'badge-red', COMPLETED: 'badge-blue' };
 
 function NewSiteModal({ onClose, onCreated }) {
-  const [form, setForm] = useState({ name: '', city: '', state: 'Maharashtra', latitude: '', longitude: '', dailyWage: 650 });
+  const [form, setForm] = useState({ name: '', city: '', state: 'Maharashtra', dailyWage: 650 });
+  const [location, setLocation] = useState(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
-  const locate = async () => {
-    try {
-      const c = await getBrowserLocation();
-      setForm((f) => ({ ...f, latitude: c.latitude.toFixed(5), longitude: c.longitude.toFixed(5) }));
-    } catch (err) {
-      setError(err.message);
-    }
-  };
-
   const submit = async (e) => {
     e.preventDefault();
+    if (!location) {
+      setError('Drop a pin on the map where the site is — workers check in against this point.');
+      return;
+    }
     setSaving(true);
     const res = await api('/api/builder/sites', {
       method: 'POST',
-      body: { name: form.name, city: form.city, state: form.state, latitude: Number(form.latitude), longitude: Number(form.longitude), dailyWage: Number(form.dailyWage) },
+      body: { ...form, latitude: location.latitude, longitude: location.longitude, dailyWage: Number(form.dailyWage) },
     });
     setSaving(false);
     if (!res.ok) {
@@ -47,7 +48,19 @@ function NewSiteModal({ onClose, onCreated }) {
         {error && <div className="alert alert-error">{error}</div>}
         <div>
           <label className="label" htmlFor="s-name">Project name</label>
-          <input id="s-name" className="input" required minLength={2} value={form.name} onChange={set('name')} />
+          <input id="s-name" className="input" required minLength={2} placeholder="e.g. Andheri Heights Phase 2" value={form.name} onChange={set('name')} />
+        </div>
+        <div>
+          <span className="label">Site location</span>
+          <LocationPicker
+            value={location}
+            onChange={(loc) => {
+              setLocation(loc);
+              if (loc.shortLabel && !form.city) setForm((f) => ({ ...f, city: loc.shortLabel }));
+            }}
+            height={220}
+          />
+          <p className="field-hint">Workers must be within 300 m of this pin to mark attendance.</p>
         </div>
         <div className="row" style={{ alignItems: 'flex-start' }}>
           <div style={{ flex: 1, minWidth: 140 }}>
@@ -59,18 +72,6 @@ function NewSiteModal({ onClose, onCreated }) {
             <input id="s-state" className="input" required minLength={2} value={form.state} onChange={set('state')} />
           </div>
         </div>
-        <div className="row" style={{ alignItems: 'flex-end' }}>
-          <div style={{ flex: 1, minWidth: 110 }}>
-            <label className="label" htmlFor="s-lat">Latitude</label>
-            <input id="s-lat" className="input" type="number" step="any" required value={form.latitude} onChange={set('latitude')} />
-          </div>
-          <div style={{ flex: 1, minWidth: 110 }}>
-            <label className="label" htmlFor="s-lng">Longitude</label>
-            <input id="s-lng" className="input" type="number" step="any" required value={form.longitude} onChange={set('longitude')} />
-          </div>
-          <button type="button" className="btn btn-outline btn-sm" onClick={locate}>📍 Here</button>
-        </div>
-        <p className="field-hint">Workers must be within 300 m of this point to mark attendance.</p>
         <div>
           <label className="label" htmlFor="s-wage">Daily wage per worker (₹)</label>
           <input id="s-wage" className="input" type="number" min={100} max={10000} required value={form.dailyWage} onChange={set('dailyWage')} />
@@ -133,6 +134,7 @@ export default function BuilderDashboard() {
   const [rateContract, setRateContract] = useState(null);
   const [reviewsFor, setReviewsFor] = useState(null);
   const [notice, setNotice] = useState(null);
+  const [completing, setCompleting] = useState(null);
 
   const flash = (type, text) => {
     setNotice({ type, text });
@@ -152,12 +154,13 @@ export default function BuilderDashboard() {
     <main className="container animate-fade-in-up">
       <div className="page-header">
         <div>
-          <h1 className="text-gradient">Builder Dashboard</h1>
+          <span className="eyebrow">Builder workspace</span>
+          <h1>Your projects</h1>
           <p>{data?.companyName || 'Hire contractors and track your projects.'}</p>
         </div>
         <div className="row">
           <button className="btn btn-primary" onClick={() => setShowNewSite(true)}>+ New site</button>
-          <button onClick={() => setShowProfile(true)} className="btn btn-outline" disabled={!profile.data}>👤 My Profile</button>
+          <button onClick={() => setShowProfile(true)} className="btn btn-outline" disabled={!profile.data}>My profile</button>
         </div>
       </div>
 
@@ -169,7 +172,20 @@ export default function BuilderDashboard() {
         <>
           <div className="grid grid-cols-2">
             <section className="glass card">
-              <h2 className="section-title">Your Projects</h2>
+              <h2 className="section-title">Sites</h2>
+              {data.sites.some((s) => s.latitude != null) && (
+                <div style={{ marginBottom: '1rem' }}>
+                  <DynamicMap
+                    height="220px"
+                    markers={data.sites.map((s) => ({
+                      key: s.id,
+                      position: [s.latitude, s.longitude],
+                      label: `${s.name} · ${s.progressPercent}%`,
+                      kind: s.status === 'ACTIVE' ? 'primary' : 'success',
+                    }))}
+                  />
+                </div>
+              )}
               {data.sites.length === 0 && <p className="muted">No sites yet. Create one to start hiring.</p>}
               <div className="stack">
                 {data.sites.map((s) => (
@@ -197,7 +213,7 @@ export default function BuilderDashboard() {
                             onTouchEnd={(e) => updateSite(s, { progressPercent: Number(e.currentTarget.value) })}
                             onKeyUp={(e) => updateSite(s, { progressPercent: Number(e.currentTarget.value) })}
                           />
-                          <button className="btn btn-outline btn-sm" onClick={() => confirm(`Mark ${s.name} as completed?`) && updateSite(s, { status: 'COMPLETED' }, 'Site marked completed.')}>
+                          <button className="btn btn-outline btn-sm" onClick={() => setCompleting(s)}>
                             Complete
                           </button>
                         </span>
@@ -215,7 +231,7 @@ export default function BuilderDashboard() {
                   <div key={c.id} className="glass card-sm row-between">
                     <div>
                       <h4 style={{ fontSize: '1.1rem' }}>{c.companyName}</h4>
-                      <p style={{ fontSize: '0.9rem', color: 'var(--accent)' }}>
+                      <p className="muted">
                         <button className="link-btn" style={{ color: 'inherit', fontSize: 'inherit' }} onClick={() => setReviewsFor(c)}>
                           <RatingText avg={c.ratingAvg} count={c.ratingCount} />
                         </button>{' '}
@@ -247,7 +263,7 @@ export default function BuilderDashboard() {
                         {c.review ? (
                           <span className="muted">{'★'.repeat(c.review.rating)}</span>
                         ) : ['ACCEPTED', 'COMPLETED'].includes(c.status) ? (
-                          <button className="btn btn-outline btn-sm" onClick={() => setRateContract(c)}>⭐ Rate</button>
+                          <button className="btn btn-outline btn-sm" onClick={() => setRateContract(c)}>★ Rate</button>
                         ) : null}
                       </td>
                     </tr>
@@ -259,6 +275,18 @@ export default function BuilderDashboard() {
         </>
       )}
 
+      {completing && (
+        <ConfirmModal
+          title={`Complete ${completing.name}?`}
+          message="This marks the site 100% done, completes the contractor's contract and ends the workers' assignments."
+          confirmLabel="Mark completed"
+          onConfirm={() => {
+            updateSite(completing, { status: 'COMPLETED' }, 'Site marked completed.');
+            setCompleting(null);
+          }}
+          onClose={() => setCompleting(null)}
+        />
+      )}
       {showNewSite && (
         <NewSiteModal onClose={() => setShowNewSite(false)} onCreated={() => { setShowNewSite(false); dash.reload(); flash('success', 'Site created.'); }} />
       )}

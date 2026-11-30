@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { jobService, JobResponse, JobUpdateRequest } from '../../data/services/jobService';
 import { worksiteService, WorksiteResponse } from '../../data/services/worksiteService';
+import JobApplicants from '../../components/shared/JobApplicants';
 
 export default function ContractorJobDetail() {
   const { jobId } = useParams<{ jobId: string }>();
@@ -117,7 +118,7 @@ export default function ContractorJobDetail() {
             onClick={() => navigate('/contractor/jobs')}
             className="text-gray-500 hover:text-gray-700"
           >
-            <span className="material-icons">arrow_back</span>
+            <span aria-hidden="true">←</span>
           </button>
           <h1 className="text-3xl font-bold text-gray-900">{job.title}</h1>
         </div>
@@ -326,6 +327,7 @@ export default function ContractorJobDetail() {
           </div>
         </div>
       )}
+      {!isEditing && job && <JobApplicants jobId={job.id} wage={job.wageAmount} />}
     </div>
   );
 };

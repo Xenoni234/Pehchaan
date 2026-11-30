@@ -37,6 +37,23 @@ public class Attendance {
     @Column(name = "created_at", insertable = false, updatable = false)
     private OffsetDateTime createdAt;
 
+    // V12: set when the worker checks in with GPS from the app (null for contractor-entered rows).
+    @Column(name = "distance_meters", insertable = false, updatable = false)
+    private Integer distanceMeters;
+
+    // V13: contractor approval of a GPS self check-in.
+    @Column(name = "approved_by")
+    private UUID approvedBy;
+
+    @Column(name = "approved_at")
+    private OffsetDateTime approvedAt;
+
+    public Integer getDistanceMeters() { return distanceMeters; }
+    public UUID getApprovedBy() { return approvedBy; }
+    public void setApprovedBy(UUID approvedBy) { this.approvedBy = approvedBy; }
+    public OffsetDateTime getApprovedAt() { return approvedAt; }
+    public void setApprovedAt(OffsetDateTime approvedAt) { this.approvedAt = approvedAt; }
+
     public Attendance() {}
 
     public Attendance(Employment employment, LocalDate attendanceDate, OffsetDateTime checkIn, OffsetDateTime checkOut, BigDecimal hoursWorked, String status) {

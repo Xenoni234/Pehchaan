@@ -18,6 +18,14 @@ public record ContractorAttendanceResponse(
         OffsetDateTime checkIn,
         OffsetDateTime checkOut,
         BigDecimal hoursWorked,
-        String status
+        String status,
+        Integer distanceMeters,
+        OffsetDateTime approvedAt
 ) {
+    public ContractorAttendanceResponse(UUID id, UUID employmentId, UUID workerId, String workerName, UUID worksiteId,
+                                        String worksiteName, UUID jobId, String jobTitle, LocalDate attendanceDate,
+                                        OffsetDateTime checkIn, OffsetDateTime checkOut, BigDecimal hoursWorked, String status) {
+        this(id, employmentId, workerId, workerName, worksiteId, worksiteName, jobId, jobTitle, attendanceDate,
+                checkIn, checkOut, hoursWorked, status, null, null);
+    }
 }
