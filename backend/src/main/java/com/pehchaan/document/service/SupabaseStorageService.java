@@ -37,6 +37,10 @@ public class SupabaseStorageService {
 
     /** Creates the private documents bucket on a fresh Supabase project, so uploads work out of the box. */
     @EventListener(ApplicationReadyEvent.class)
+    public void ensureBucketExistsAsync() {
+        Thread.ofVirtual().name("supabase-bucket-init").start(this::ensureBucketExists);
+    }
+
     public void ensureBucketExists() {
         try {
             restClient.get().uri("/storage/v1/bucket/" + bucketName).retrieve().toBodilessEntity();
