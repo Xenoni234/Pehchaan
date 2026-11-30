@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import { PORTAL_ROLES, PORTAL_URL, ROLE_HOME } from '@/lib/constants';
+import { requestOrigin } from '@/lib/auth-handoff';
 
 // 1. /api: CORS for the worker portal, which calls the jobs/attendance/payout APIs with a Bearer token.
 // 2. Pages: refreshes the Supabase session cookies and does optimistic, role-based redirects.
@@ -57,9 +58,11 @@ export async function proxy(request) {
   const claims = data?.claims;
   const role = claims?.app_metadata?.role;
 
+  const origin = requestOrigin(request);
+
   // Redirects must carry any refreshed auth cookies along.
   const redirect = (path) => {
-    const res = NextResponse.redirect(new URL(path, request.nextUrl));
+    const res = NextResponse.redirect(new URL(path, origin));
     response.cookies.getAll().forEach((cookie) => res.cookies.set(cookie));
     return res;
   };
@@ -67,7 +70,7 @@ export async function proxy(request) {
   // Old /worker and /contractor links: hand workers and contractors over to the portal.
   if (PORTAL_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
     if (claims && PORTAL_ROLES.includes(role)) return redirect('/api/auth/portal');
-    return NextResponse.redirect(new URL(`${PORTAL_URL}/login`, request.url));
+    return NextResponse.redirect(new URL(`${PORTAL_URL}/login`, origin));
   }
 
   const dashboard = Object.keys(DASHBOARDS).find((p) => pathname === p || pathname.startsWith(`${p}/`));

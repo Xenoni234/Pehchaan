@@ -1,6 +1,13 @@
 import 'server-only';
 import { PORTAL_ROLES, PORTAL_URL, ROLE_HOME } from './constants';
 
+/** Public origin from proxy headers so redirects don't fall back to container bind host (0.0.0.0). */
+export function requestOrigin(request) {
+  const host = request.headers.get('x-forwarded-host')?.split(',')[0].trim() || request.headers.get('host');
+  const proto = request.headers.get('x-forwarded-proto')?.split(',')[0].trim() || 'http';
+  return host ? `${proto}://${host}` : request.url;
+}
+
 /** Where to send a user after login/signup. Workers and contractors may also open the worker portal. */
 export function loginDestinations(role) {
   return {
