@@ -41,6 +41,7 @@ Labourers gather at *nakas* (street-corner hiring points) waiting for work. They
 | **Contractors** | Hire requests from builders; worksites with a GPS pin on a map; jobs and applicants; workforce; attendance with approval of GPS check-ins; wage records and payouts. |
 | **Builders** | Create sites on a map, hire contractors, track progress, rate contractors. |
 | **Admins** | Verify workers (this issues the Pehchaan ID) and verify their skills. |
+| **Voice** | Speak Hindi, Marathi or Bhojpuri: contractors enrol workers and mark attendance; workers file wage complaints, ask about schemes and hear their record. Feature phones use a phone line. See **[VOICE.md](VOICE.md)**. |
 
 ## Architecture: one URL, three services, one database
 
@@ -72,8 +73,8 @@ Labourers gather at *nakas* (street-corner hiring points) waiting for work. They
 
 ```bash
 cd backend && ./gradlew test                                  # 148 backend tests
-cd web && npm run lint && npm run build
-cd worker-portal && npx tsc --noEmit && npm run build
+cd web && npm run lint && npm test && npm run build              # npm test: voice understanding
+cd worker-portal && npx tsc --noEmit && npm test && npm run build  # npm test: voice flows
 node --env-file=.env web/scripts/smoke.mjs                    # 72 end-to-end checks against the running stack
 ```
 
@@ -82,7 +83,7 @@ node --env-file=.env web/scripts/smoke.mjs                    # 72 end-to-end ch
 2. Realtime updates (Supabase Realtime) instead of polling.
 3. UPI escrow payments through Razorpay.
 4. DigiLocker / Aadhaar e-KYC, plus police-verification document workflow.
-5. Full Hindi and Marathi translation, with voice prompts for low-literacy users.
+5. Full Hindi and Marathi translation of every screen (the voice assistant already speaks all three languages).
 6. Automatic welfare-scheme eligibility matching.
 7. Dispute resolution for unpaid wages.
 

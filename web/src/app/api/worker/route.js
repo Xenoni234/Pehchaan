@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { jsonError, num, requireUser } from '@/lib/dal';
 import { startOfTodayInIndia, todayInIndia } from '@/lib/dates';
-import { employmentWage } from '@/lib/wages';
+import { attendanceWage, employmentWage } from '@/lib/wages';
 
 // Dashboard summary for the signed-in worker.
 export async function GET() {
@@ -39,7 +39,7 @@ export async function GET() {
     const startOfToday = startOfTodayInIndia();
     const bookingTotal = completedBookings.reduce((s, b) => s + num(b.rate), 0);
     const bookingToday = completedBookings.filter((b) => b.completedAt >= startOfToday).reduce((s, b) => s + num(b.rate), 0);
-    const unpaidWages = unpaidAttendance.reduce((s, a) => s + employmentWage(a.employment), 0);
+    const unpaidWages = unpaidAttendance.reduce((s, a) => s + attendanceWage(a), 0);
     const pendingPayouts = wageRecords.filter((w) => ['PENDING', 'PROCESSING'].includes(w.paymentStatus)).reduce((s, w) => s + num(w.netAmount), 0);
     const paidWages = wageRecords.filter((w) => w.paymentStatus === 'PAID').reduce((s, w) => s + num(w.netAmount), 0);
 

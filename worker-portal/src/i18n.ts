@@ -13,6 +13,8 @@ const HI: Record<string, string> = {
   "My documents": "मेरे दस्तावेज़",
   "Welfare schemes": "कल्याण योजनाएँ",
   "Opportunities": "अवसर",
+  "Voice assistant": "आवाज़ सहायक",
+  "Phone line": "फ़ोन लाइन",
   "MY LIVELIHOOD": "मेरी आजीविका",
   "GROW & THRIVE": "आगे बढ़ें",
   "WORKER WORKSPACE": "कामगार कार्यक्षेत्र",

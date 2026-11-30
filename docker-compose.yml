@@ -24,6 +24,10 @@ x-web-env: &web-env
   DB_NAME: ${DB_NAME:-postgres}
   DB_USER: ${DB_USER:?Set DB_USER in .env}
   DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+  # Voice assistant (Sarvam AI speech) and the feature-phone line. Optional: without them the
+  # voice endpoints answer "not configured" and everything else works.
+  SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+  IVR_WEBHOOK_SECRET: ${IVR_WEBHOOK_SECRET:-}
 
 services:
   backend:

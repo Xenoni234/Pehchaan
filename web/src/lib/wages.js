@@ -4,3 +4,9 @@ import { num } from './dal';
 export function employmentWage(employment) {
   return num(employment.wage) ?? num(employment.worksite?.dailyWage) ?? 0;
 }
+
+// Wage for one attendance day: the wage recorded that day (attendance marked by voice records
+// the wage the contractor said), else the assignment's daily wage.
+export function attendanceWage(attendance) {
+  return num(attendance.dailyWage) ?? employmentWage(attendance.employment);
+}

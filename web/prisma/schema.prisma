@@ -67,10 +67,16 @@ model Worker {
   emergencyName         String?   @map("emergency_name") @db.VarChar(255)
   emergencyPhone        String?   @map("emergency_phone") @db.VarChar(20)
   emergencyRelationship String?   @map("emergency_relationship") @db.VarChar(50)
+  // Voice enrolment (V14): sites the worker named, who enrolled them, and how.
+  pastSites          String?   @map("past_sites")
+  enrolledBy         String?   @map("enrolled_by") @db.Uuid
+  enrolmentChannel   String?   @map("enrolment_channel") @db.VarChar(20) // VOICE, PHONE
+  clientRef          String?   @map("client_ref") @db.VarChar(64) // unique where set (ux_workers_client_ref)
   createdAt          DateTime? @default(now()) @map("created_at") @db.Timestamptz(6)
 
   user          User?          @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   employments   Employment[]
+  complaints    WageComplaint[]
   documents     Document[]
   workerSkills  WorkerSkill[]
   workerSchemes WorkerScheme[]
@@ -192,6 +198,8 @@ model Attendance {
   wageRecordId   String?   @map("wage_record_id") @db.Uuid
   approvedBy     String?   @map("approved_by") @db.Uuid
   approvedAt     DateTime? @map("approved_at") @db.Timestamptz(6)
+  dailyWage      Decimal?  @map("daily_wage") @db.Decimal(10, 2) // wage said when marked by voice
+  markedVia      String?   @map("marked_via") @db.VarChar(20) // VOICE when a contractor spoke it
   createdAt      DateTime? @default(now()) @map("created_at") @db.Timestamptz(6)
 
   employment Employment  @relation(fields: [employmentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -395,4 +403,90 @@ model WorkerScheme {
 
   @@unique([workerId, schemeId])
   @@map("worker_schemes")
+}
+
+// ---- Voice assistant (V14). No audio is stored: only transcripts and structured records. ----
+
+// An attendance sheet a contractor spoke: head count, wage, and the workers matched by name.
+model VoiceAttendanceLog {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  contractorId   String   @map("contractor_id") @db.Uuid
+  worksiteId     String   @map("worksite_id") @db.Uuid
+  attendanceDate DateTime @map("attendance_date") @db.Date
+  workerCount    Int      @map("worker_count")
+  dailyWage      Decimal  @map("daily_wage") @db.Decimal(10, 2)
+  employmentIds  String[] @default([]) @map("employment_ids") @db.Uuid
+  transcript     String?
+  language       String?  @db.VarChar(10)
+  clientRef      String?  @unique @map("client_ref") @db.VarChar(64)
+  createdBy      String   @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([worksiteId, attendanceDate], map: "ix_voice_attendance_logs_site")
+  @@map("voice_attendance_logs")
+}
+
+// A wage complaint made by voice (web, phone call or voice note), with a spoken reference number.
+model WageComplaint {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reference    String   @unique @db.VarChar(20)
+  workerId     String   @map("worker_id") @db.Uuid
+  employmentId String?  @map("employment_id") @db.Uuid
+  contractorId String?  @map("contractor_id") @db.Uuid
+  amount       Decimal? @db.Decimal(10, 2)
+  pendingDays  Int?     @map("pending_days")
+  transcript   String
+  language     String?  @db.VarChar(10)
+  channel      String   @default("WEB") @db.VarChar(20) // WEB, PHONE, VOICE_NOTE
+  status       String   @default("OPEN") @db.VarChar(20) // OPEN, IN_REVIEW, RESOLVED, CLOSED
+  clientRef    String?  @unique @map("client_ref") @db.VarChar(64)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  worker Worker @relation(fields: [workerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([workerId, createdAt(sort: Desc)], map: "ix_wage_complaints_worker")
+  @@index([contractorId, status], map: "ix_wage_complaints_contractor")
+  @@map("wage_complaints")
+}
+
+model VoiceConsent {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String?  @map("user_id") @db.Uuid
+  phone          String?  @db.VarChar(20)
+  language       String   @db.VarChar(10)
+  channel        String   @db.VarChar(20) // WEB, PHONE
+  consentVersion String   @map("consent_version") @db.VarChar(20)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId], map: "ix_voice_consents_user")
+  @@map("voice_consents")
+}
+
+model VoiceInteraction {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String?  @map("user_id") @db.Uuid
+  phone      String?  @db.VarChar(20)
+  channel    String   @db.VarChar(20)
+  language   String?  @db.VarChar(10)
+  intent     String   @db.VarChar(30)
+  transcript String?
+  record     Json?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, createdAt(sort: Desc)], map: "ix_voice_interactions_user")
+  @@map("voice_interactions")
+}
+
+// IVR call state for feature phones, keyed by the telephony provider's call id.
+model VoiceCall {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  callId    String   @unique @map("call_id") @db.VarChar(100)
+  phone     String   @db.VarChar(20)
+  language  String?  @db.VarChar(10)
+  state     Json     @default("{}")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("voice_calls")
 }

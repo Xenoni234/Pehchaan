@@ -1,6 +1,6 @@
 import { type ReactNode } from "react"
 
-export type IconName = "home" | "identity" | "work" | "calendar" | "wallet" | "skill" | "document" | "shield" | "opportunity" | "arrow" | "chevron" | "bell" | "globe" | "help" | "logout" | "check" | "download" | "share" | "location" | "plus" | "close" | "menu" | "phone" | "users"
+export type IconName = "home" | "identity" | "work" | "calendar" | "wallet" | "skill" | "document" | "shield" | "opportunity" | "arrow" | "chevron" | "bell" | "globe" | "help" | "logout" | "check" | "download" | "share" | "location" | "plus" | "close" | "menu" | "phone" | "users" | "mic"
 
 export function Icon({
   name,
@@ -113,6 +113,12 @@ export function Icon({
     close: <path d="m6 6 12 12M6 18 18 6" />,
     menu: <path d="M4 6h16M4 12h16M4 18h16" />,
     phone: <path d="m5 3 4 4-2 3c1 3 4 6 7 7l3-2 4 4c-2 6-7 3-12-2S1 5 5 3Z" />,
+    mic: (
+      <>
+        <rect x="9" y="3" width="6" height="11" rx="3" />
+        <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+      </>
+    ),
     users: (
       <>
         <circle cx="9" cy="8" r="3" />
