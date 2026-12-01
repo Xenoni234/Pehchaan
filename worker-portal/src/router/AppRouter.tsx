@@ -30,6 +30,8 @@ import JobRequests from "../pages/worker/JobRequests"
 import ContractorHireRequests from "../pages/contractor/ContractorHireRequests"
 import AuthCallback from "../pages/auth/AuthCallback"
 import { RequireRole } from "../auth/RequireRole"
+import VoiceAssistant from "../voice/VoiceAssistant"
+import PhoneLine from "../voice/PhoneLine"
 
 const router = createBrowserRouter([
   { path: "/login", element: <Login /> },
@@ -82,6 +84,14 @@ const router = createBrowserRouter([
         path: "/opportunities",
         element: <Opportunities />,
       },
+      {
+        path: "/voice-assistant",
+        element: <VoiceAssistant />,
+      },
+      {
+        path: "/phone-line",
+        element: <PhoneLine />,
+      },
     ],
   },
   {
@@ -99,6 +109,10 @@ const router = createBrowserRouter([
       {
         path: "hire-requests",
         element: <ContractorHireRequests />
+      },
+      {
+        path: "voice-assistant",
+        element: <VoiceAssistant />
       },
       {
         path: "profile",

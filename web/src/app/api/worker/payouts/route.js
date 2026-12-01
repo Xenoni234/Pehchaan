@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { jsonError, requireUser } from '@/lib/dal';
-import { employmentWage } from '@/lib/wages';
+import { attendanceWage } from '@/lib/wages';
 import { notify } from '@/lib/notify';
 
 // Bills the contractor for every unpaid attendance day: one PENDING wage record per assignment.
@@ -29,7 +29,7 @@ export async function POST() {
       const records = [];
       for (const days of byEmployment.values()) {
         const { employment } = days[0];
-        const amount = days.length * employmentWage(employment);
+        const amount = days.reduce((sum, day) => sum + attendanceWage(day), 0);
         const record = await tx.wageRecord.create({
           data: {
             employmentId: employment.id,

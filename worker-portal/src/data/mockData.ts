@@ -6,6 +6,7 @@ export const navigation: {
   group?: string
 }[] = [
   { label: "Overview", icon: "home" },
+  { label: "Voice assistant", icon: "mic" },
   { label: "Job requests", icon: "bell" },
   { label: "My identity", icon: "identity" },
   { label: "Employment", icon: "work", group: "MY LIVELIHOOD" },
@@ -15,6 +16,7 @@ export const navigation: {
   { label: "My documents", icon: "document" },
   { label: "Welfare schemes", icon: "shield", group: "GROW & THRIVE" },
   { label: "Opportunities", icon: "opportunity" },
+  { label: "Phone line", icon: "phone" },
 ]
 
 export const contractorNavigation: {
@@ -23,6 +25,7 @@ export const contractorNavigation: {
   group?: string
 }[] = [
   { label: "Overview", icon: "home" },
+  { label: "Voice assistant", icon: "mic" },
   { label: "Hire requests", icon: "bell" },
   { label: "Profile", icon: "identity", group: "MANAGEMENT" },
   { label: "Worksites", icon: "work" },

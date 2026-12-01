@@ -1,19 +1,9 @@
-import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { jsonError, parseBody, requireUser } from '@/lib/dal';
 import { verificationSchema } from '@/lib/validation';
 import { notify } from '@/lib/notify';
-
-const ID_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I to avoid misreading
-const STATE_CODES = { Maharashtra: 'MH', Gujarat: 'GJ', Karnataka: 'KA', Delhi: 'DL', 'Uttar Pradesh': 'UP', Bihar: 'BR' };
-
-// Same format the worker portal uses, e.g. PEH-MH-7K29Q4.
-function newPehchaanId(state) {
-  let id = `PEH-${STATE_CODES[state] || 'IN'}-`;
-  for (let i = 0; i < 6; i++) id += ID_ALPHABET[crypto.randomInt(ID_ALPHABET.length)];
-  return id;
-}
+import { newPehchaanId } from '@/lib/pehchaanId';
 
 export async function PATCH(request, { params }) {
   const { error } = await requireUser(['ADMIN']);

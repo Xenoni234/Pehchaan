@@ -129,3 +129,44 @@ export const verificationSchema = z
   .refine((d) => d.action === 'APPROVE' || (d.reason && d.reason.length >= 3), {
     message: 'A reason is required when rejecting',
   });
+
+// ---- Voice assistant ----
+
+export const VOICE_LANGS = ['hi', 'mr', 'bho'];
+const voiceLang = z.enum(VOICE_LANGS, { error: 'Choose Hindi, Marathi or Bhojpuri' });
+const clientRef = z.string().trim().min(8).max(64).regex(/^[A-Za-z0-9_-]+$/).optional();
+const transcript = z.string().trim().max(4000).optional().default('');
+
+export const voiceConsentSchema = z.object({ lang: voiceLang });
+
+export const voiceEnrolSchema = z.object({
+  lang: voiceLang,
+  name: z.string().trim().min(2, 'Name is required').max(80),
+  trade: z.enum(CATEGORIES, { error: 'Choose a trade' }),
+  pastSites: z.array(z.string().trim().min(1).max(80)).max(10).default([]),
+  phone: phoneSchema.nullable().optional(),
+  worksiteId: uuid.optional(),
+  dailyWage: z.number().min(100).max(10000).optional(),
+  transcript,
+  clientRef,
+});
+
+export const voiceAttendanceSchema = z.object({
+  lang: voiceLang,
+  worksiteId: uuid,
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid date'),
+  workerCount: z.number().int().min(0).max(1000),
+  dailyWage: z.number().min(100).max(10000),
+  employmentIds: z.array(uuid).max(1000),
+  transcript,
+  clientRef,
+});
+
+export const voiceComplaintSchema = z.object({
+  lang: voiceLang,
+  employmentId: uuid.nullable().optional(),
+  amount: z.number().min(0).max(10000000).nullable().optional(),
+  pendingDays: z.number().int().min(0).max(3650).nullable().optional(),
+  transcript: z.string().trim().min(1, 'Say what happened').max(4000),
+  clientRef,
+});
