@@ -4,6 +4,7 @@ import { api } from '@/lib/api-client';
 import { usePolling } from '@/hooks/usePolling';
 import { formatRupees } from '@/lib/constants';
 import Modal from '@/components/Modal';
+import VoiceMetrics from './VoiceMetrics';
 
 const TABS = ['PENDING', 'VERIFIED', 'REJECTED'];
 
@@ -52,7 +53,7 @@ function SkillQueue({ onNotice }) {
 }
 
 export default function AdminDashboard() {
-  const [section, setSection] = useState('workers'); // workers | skills
+  const [section, setSection] = useState('workers'); // workers | skills | voice
   const [status, setStatus] = useState('PENDING');
   const { data, error, loading, reload } = usePolling(`/api/admin/workers?status=${status}`, 15000);
   const [rejecting, setRejecting] = useState(null);
@@ -78,16 +79,24 @@ export default function AdminDashboard() {
         <div>
           <span className="eyebrow">Admin</span>
           <h1>Verification</h1>
-          <p>Review background checks, issue Pehchaan IDs and verify skills.</p>
+          <p>Review background checks, issue Pehchaan IDs, verify skills and track the voice pilot.</p>
         </div>
         <div className="view-toggle" role="tablist">
           <button className={section === 'workers' ? 'active' : ''} onClick={() => setSection('workers')}>Workers</button>
           <button className={section === 'skills' ? 'active' : ''} onClick={() => setSection('skills')}>Skills</button>
+          <button className={section === 'voice' ? 'active' : ''} onClick={() => setSection('voice')}>Voice</button>
         </div>
       </div>
 
       {notice && <div className={`alert alert-${notice.type}`}>{notice.text}</div>}
       {section === 'workers' && error && <div className="alert alert-error">{error}</div>}
+
+      {section === 'voice' && (
+        <section className="glass card">
+          <h2 className="section-title">Voice pilot targets</h2>
+          <VoiceMetrics />
+        </section>
+      )}
 
       {section === 'skills' && (
         <section className="glass card">

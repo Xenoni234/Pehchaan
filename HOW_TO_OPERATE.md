@@ -75,10 +75,12 @@ Use two browser windows: a normal one and a private one.
 9. **Voice** (needs `SARVAM_API_KEY`; allow the microphone when the browser asks).
    1. As **Manish**, open **Voice assistant**, pick **हिन्दी** and agree to recording.
    2. Hold the mic and say "नया मजदूर रजिस्टर करना है". Answer the name, trade, past sites and phone questions. At the read-back, try "नाम गलत है", then say "हाँ". A chime plays and the card shows the new Pehchaan ID.
-   3. Say "आज [site name] पर तीन लोग आए, आठ सौ रुपये", then the names, including one new name. Answer "हाँ" to register them, then "हाँ" to save the sheet.
+   3. Say "आज अंधेरी हाइट्स साइट पर तीन लोग आए, आठ सौ रुपये", then the names ("रमेश कुमार, विजय नाइक और सुनील"), including one new name. Answer "हाँ" to register them, then "हाँ" to save the sheet.
    4. As **Ramesh**, choose **भोजपुरी** and say "हमरा आठ सौ रुपया ना मिलल दू हफ्ता से", then "हाँ". You get a complaint number, and Manish's bell shows the complaint. Then try "मेरा रिकॉर्ड दिखाओ" and "BOCW योजना बताओ".
-   5. Turn the network off in dev tools and save something: it says "बाद में सेव होगा" and syncs when you're back online.
-   6. Open **Phone line**, press **Call**, and use the keypad like a feature phone.
+   5. As **Ramesh**, say "आज अंधेरी हाइट्स पर काम किया", then "हाँ". Manish's bell shows "Work day to approve"; in **Attendance** the row says "Worker said by voice · needs approval". He clicks **Approve**.
+   6. Turn the network off in dev tools and save something: it says "बाद में सेव होगा" and syncs when you're back online.
+   7. Open **Phone line**, press **Call**, and use the keypad like a feature phone.
+   8. As **admin**, open the **Voice** tab: the pilot targets (days logged by voice, contractor minutes per day, saves on the 1st or 2nd try, how overdue wages were when complained) from live data.
 
 ## 4. Run without Docker (development)
 Use this to edit code with hot reload. You need Node 22+ and Java 21+.

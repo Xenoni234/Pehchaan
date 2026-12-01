@@ -179,6 +179,11 @@ test('complaint fields', () => {
   assert.equal(bho.days.value, 14);
 });
 
+test('complaint said with the amount written as ₹ by the recogniser', () => {
+  const r = understand('दो हफ्ते से ₹800 नहीं मिले।');
+  assert.equal(r.intent?.value, 'complaint');
+});
+
 test('phone-line prompts are under 15 words and end with a next step', () => {
   const params = { name: 'रमेश कुमार', id: 'P E H M H 7 K 2', summary: '800 रुपये, 14 दिन से', ref: 'P C 4 8 2 9 1 3', days: 64, earned: 14400, pending: 3200, remaining: 26 };
   for (const [lang, prompts] of Object.entries(IVR_PROMPTS)) {
@@ -189,4 +194,20 @@ test('phone-line prompts are under 15 words and end with a next step', () => {
       assert.ok(words.length < 15, `${lang}.${key} has ${words.length} words: ${text}`);
     }
   }
+});
+
+test('surname spellings the recogniser varies on match the same person', async () => {
+  const { norm } = await import('./translit.js');
+  assert.equal(norm('Nayak'), norm('Naik'));
+  assert.equal(norm('Gayakwad'), norm('Gaikwad'));
+  // Words that only end in "aya" are untouched.
+  assert.equal(norm('aaya'), 'aya');
+});
+
+test("a worker's 'kaam kiya' is a work day, but 'kaam kiya, paisa nahi mila' stays a complaint", () => {
+  assert.equal(understand('आज लोढा साइट पर काम किया').intent?.value, 'attendance');
+  assert.equal(understand('मैंने काम किया पर पैसा नहीं मिला').intent?.value, 'complaint');
+  const f = understand('कल लोढा पलावा पर काम किया', { flow: 'workday', context: ctx, now: NOW }).fields;
+  assert.equal(f.employment?.value, 'm1');
+  assert.equal(f.date?.value, '2026-11-29');
 });

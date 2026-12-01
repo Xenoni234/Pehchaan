@@ -197,10 +197,14 @@ export function detectIntent(words) {
     if (score) scores[intent] = score;
   }
   // "पैसा ... नहीं ... मिला" in any order is a wage complaint.
-  const money = hasAny(n, list('रुपये', 'रुपए', 'rupaye', 'पैसा', 'पैसे', 'पइसा', 'paisa', 'paise', 'मजदूरी', 'मज़दूरी', 'मजूरी', 'पगार', 'payment', 'पेमेंट', 'दिहाड़ी', 'वेतन'));
+  // Recognisers often write amounts as "₹800", which transliterates to "rs 800".
+  const money = hasAny(n, list('रुपये', 'रुपए', 'रुपया', 'रूपये', 'rupaye', 'rupees', 'rupaya', 'rs', 'पैसा', 'पैसे', 'पइसा', 'paisa', 'paise', 'मजदूरी', 'मज़दूरी', 'मजूरी', 'पगार', 'payment', 'पेमेंट', 'दिहाड़ी', 'वेतन'));
   const neg = hasAny(n, list('नहीं', 'नही', 'ना', 'नाही', 'नाहीत', 'nahi', 'na', 'नइखे', 'बाकी', 'baki', 'रोका', 'काटा', 'कम'));
   const got = hasAny(n, list('मिला', 'मिले', 'मिली', 'मिलल', 'मिळाले', 'मिळाला', 'दिया', 'दिए', 'देलस', 'देलक', 'दिले', 'mila', 'milal', 'diya', 'बाकी', 'baki', 'रोका', 'काटा'));
   if (money && neg && got) scores.complaint = Math.max(scores.complaint || 0, 0.9);
+  // "आज लोढा साइट पर काम किया": a worker's own day of work (unless it is a wage complaint).
+  const worked = hasAny(n, list('काम किया', 'काम करी', 'काम कियो', 'kaam kiya', 'kam kiya', 'काम केले', 'काम केलं', 'kaam kela', 'काम कइलीं', 'काम कइनी', 'काम कइली', 'काम पर था', 'काम पर गया', 'कामावर होतो', 'कामावर गेलो'));
+  if (worked && !scores.complaint) scores.attendance = Math.max(scores.attendance || 0, 0.9);
 
   // "आज तीन लोग आए", "बारा लोक आले": a head count with "came" is an attendance sheet.
   const lat = words.map((w) => w.lat);
@@ -509,6 +513,7 @@ const FLOW_FIELDS = {
   register: ['name', 'trade', 'pastSites', 'phone'],
   attendance: ['site', 'date', 'count', 'names', 'wage'],
   complaint: ['amount', 'days', 'employment'],
+  workday: ['employment', 'date'],
   schemes: [],
   record: [],
 };
@@ -615,6 +620,10 @@ export function understand(transcript, { flow = null, expect = null, context = {
   if (want('names') && (expected('names') || expected('count'))) {
     const names = extractNames(words, context.workers);
     if (names) f.names = names;
+  }
+  if (flow === 'workday') {
+    const employment = extractEmployment(words, context.employments);
+    if (employment) f.employment = employment;
   }
   if (flow === 'complaint') {
     const duration = findDuration(words.map((w) => w.lat));

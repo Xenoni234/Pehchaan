@@ -6,7 +6,7 @@
 // muted phone) gets the same thing.
 
 export type Lang = "hi" | "mr" | "bho"
-export type Flow = "register" | "attendance" | "complaint" | "schemes" | "record"
+export type Flow = "register" | "attendance" | "complaint" | "workday" | "schemes" | "record"
 export type Field =
   | "name" | "trade" | "pastSites" | "phone"
   | "site" | "date" | "count" | "names" | "wage"
@@ -61,11 +61,11 @@ interface Catalogue {
   offlineMic: string
   ask: Record<Field, Prompt>
   askAgain: Record<Field, Prompt>
-  readback: { register: Prompt; attendance: Prompt; complaint: Prompt }
-  whichField: { register: string; attendance: string; complaint: string }
+  readback: { register: Prompt; attendance: Prompt; complaint: Prompt; workday: Prompt }
+  whichField: { register: string; attendance: string; complaint: string; workday: string }
   unknownName: Prompt
   enrolForAttendance: Prompt
-  saved: { register: Prompt; attendance: Prompt; complaint: Prompt }
+  saved: { register: Prompt; attendance: Prompt; complaint: Prompt; workday: Prompt }
   savedOffline: string
   synced: Prompt
   saveFailed: string
@@ -87,11 +87,11 @@ const hi: Catalogue = {
   consent: "आवाज़ बस समझने को सुनेंगे, फिर मिटा देंगे। सहमत हों तो हरा बटन दबाइए।",
   consentDeclined: "ठीक है, आवाज़ रिकॉर्ड नहीं होगी। नीचे बटन से काम कीजिए।",
   home: {
-    WORKER: "बोलिए: शिकायत, योजना, या मेरा रिकॉर्ड।",
+    WORKER: "बोलिए: आज का काम, शिकायत, योजना, या मेरा रिकॉर्ड।",
     CONTRACTOR: "बोलिए: नया मज़दूर रजिस्टर, या हाज़िरी लगानी है।",
   },
   notUnderstood: {
-    WORKER: "समझ नहीं आया। शिकायत, योजना या रिकॉर्ड बोलिए।",
+    WORKER: "समझ नहीं आया। काम, शिकायत, योजना या रिकॉर्ड बोलिए।",
     CONTRACTOR: "समझ नहीं आया। रजिस्टर या हाज़िरी बोलिए।",
   },
   noise: "आवाज़ साफ़ नहीं आई, फ़ोन मुँह के पास लाकर दोबारा बोलिए।",
@@ -110,7 +110,7 @@ const hi: Catalogue = {
     wage: "एक दिन की मज़दूरी कितनी है? रुपये बोलिए।",
     amount: "कितने पैसे बाकी हैं? रुपये बोलिए, या 'पता नहीं'।",
     days: "कितने दिन से पैसे नहीं मिले? बोलिए।",
-    employment: "किस साइट या ठेकेदार की शिकायत है? नाम बोलिए।",
+    employment: "किस साइट या ठेकेदार की बात है? नाम बोलिए।",
   },
   askAgain: {
     name: "नाम फिर से साफ़ बोलिए।",
@@ -130,11 +130,13 @@ const hi: Catalogue = {
     register: ({ name, trade, phone }) => `${name}, ${trade}, ${phone ? `फ़ोन ${phone}` : "फ़ोन नहीं"}। सही है तो हाँ बोलिए।`,
     attendance: ({ site, date, count, names, wage }) => `${site}, ${date}, ${count} लोग, ${names} नाम, ${wage} रुपये। सही? हाँ बोलिए।`,
     complaint: ({ what }) => `${what}। शिकायत दर्ज करें? हाँ बोलिए।`,
+    workday: ({ site, date }) => `${site}, ${date} काम किया। ठेकेदार को भेजें? हाँ बोलिए।`,
   },
   whichField: {
     register: "क्या गलत है? नाम, काम, साइट या फ़ोन बोलिए।",
     attendance: "क्या गलत है? साइट, तारीख, गिनती, नाम या मज़दूरी बोलिए।",
     complaint: "क्या गलत है? पैसे, दिन या साइट बोलिए।",
+    workday: "क्या गलत है? साइट या तारीख बोलिए।",
   },
   unknownName: ({ name }) => `${name} नया है? रजिस्टर करें?`,
   enrolForAttendance: ({ name }) => `${name} को रजिस्टर करते हैं। क्या काम करते हैं?`,
@@ -142,6 +144,7 @@ const hi: Catalogue = {
     register: ({ name }) => `${name} की पहचान आईडी बन गई। और क्या करना है?`,
     attendance: ({ count }) => `${count} लोगों की हाज़िरी सेव हो गई। और क्या करना है?`,
     complaint: ({ ref }) => `शिकायत नंबर ${ref} दर्ज हुई। और क्या करना है?`,
+    workday: () => "काम दर्ज हुआ, ठेकेदार मंज़ूरी देंगे। और क्या करना है?",
   },
   savedOffline: "इंटरनेट नहीं है, बाद में सेव होगा। और क्या करना है?",
   synced: ({ count }) => `बाकी ${count} काम सेव हो गए। आगे बोलिए।`,
@@ -164,11 +167,11 @@ const mr: Catalogue = {
   consent: "आवाज फक्त समजण्यासाठी ऐकू, नंतर पुसून टाकू। मान्य असल्यास हिरवे बटण दाबा।",
   consentDeclined: "ठीक आहे, आवाज रेकॉर्ड होणार नाही। खालील बटणांनी काम करा।",
   home: {
-    WORKER: "बोला: तक्रार, योजना, किंवा माझा रेकॉर्ड।",
+    WORKER: "बोला: आजचे काम, तक्रार, योजना, किंवा माझा रेकॉर्ड।",
     CONTRACTOR: "बोला: नवीन कामगार नोंदणी, किंवा हजेरी लावायची आहे।",
   },
   notUnderstood: {
-    WORKER: "समजले नाही। तक्रार, योजना किंवा रेकॉर्ड बोला।",
+    WORKER: "समजले नाही। काम, तक्रार, योजना किंवा रेकॉर्ड बोला।",
     CONTRACTOR: "समजले नाही। नोंदणी किंवा हजेरी बोला।",
   },
   noise: "आवाज स्पष्ट आला नाही, फोन तोंडाजवळ धरून पुन्हा बोला।",
@@ -187,7 +190,7 @@ const mr: Catalogue = {
     wage: "एका दिवसाची मजुरी किती? रुपये सांगा।",
     amount: "किती पैसे बाकी आहेत? रुपये सांगा, किंवा 'माहीत नाही'।",
     days: "किती दिवसांपासून पैसे मिळाले नाहीत? सांगा।",
-    employment: "कोणत्या साइटची किंवा ठेकेदाराची तक्रार? नाव सांगा।",
+    employment: "कोणती साइट किंवा ठेकेदार? नाव सांगा।",
   },
   askAgain: {
     name: "नाव पुन्हा स्पष्ट सांगा।",
@@ -207,11 +210,13 @@ const mr: Catalogue = {
     register: ({ name, trade, phone }) => `${name}, ${trade}, ${phone ? `फोन ${phone}` : "फोन नाही"}। बरोबर असल्यास हो म्हणा।`,
     attendance: ({ site, date, count, names, wage }) => `${site}, ${date}, ${count} लोक, ${names} नावे, ${wage} रुपये। बरोबर? हो म्हणा।`,
     complaint: ({ what }) => `${what}। तक्रार नोंदवायची? हो म्हणा।`,
+    workday: ({ site, date }) => `${site}, ${date} काम केले। ठेकेदाराला पाठवायचे? हो म्हणा।`,
   },
   whichField: {
     register: "काय चुकले? नाव, काम, साइट की फोन सांगा।",
     attendance: "काय चुकले? साइट, तारीख, संख्या, नावे की मजुरी सांगा।",
     complaint: "काय चुकले? पैसे, दिवस की साइट सांगा।",
+    workday: "काय चुकले? साइट की तारीख सांगा।",
   },
   unknownName: ({ name }) => `${name} नवीन आहे? नोंदणी करायची?`,
   enrolForAttendance: ({ name }) => `${name} यांची नोंदणी करू। काय काम करतात?`,
@@ -219,6 +224,7 @@ const mr: Catalogue = {
     register: ({ name }) => `${name} यांचा पहचान आयडी तयार झाला। अजून काय करायचे?`,
     attendance: ({ count }) => `${count} लोकांची हजेरी सेव्ह झाली। अजून काय करायचे?`,
     complaint: ({ ref }) => `तक्रार क्रमांक ${ref} नोंदवली। अजून काय करायचे?`,
+    workday: () => "काम नोंदवले, ठेकेदार मंजुरी देतील। अजून काय करायचे?",
   },
   savedOffline: "इंटरनेट नाही, नंतर सेव्ह होईल। अजून काय करायचे?",
   synced: ({ count }) => `राहिलेली ${count} कामे सेव्ह झाली। पुढे बोला।`,
@@ -241,11 +247,11 @@ const bho: Catalogue = {
   consent: "आवाज़ बस समझे खातिर सुनब, फेर मिटा देब। मंज़ूर बा त हरियर बटन दबाईं।",
   consentDeclined: "ठीक बा, आवाज़ रिकॉर्ड ना होई। नीचे बटन से काम करीं।",
   home: {
-    WORKER: "बोलीं: शिकायत, योजना, या हमार रिकॉर्ड।",
+    WORKER: "बोलीं: आज के काम, शिकायत, योजना, या हमार रिकॉर्ड।",
     CONTRACTOR: "बोलीं: नया मजूर रजिस्टर, या हाज़िरी लगावे के बा।",
   },
   notUnderstood: {
-    WORKER: "समझ में ना आइल। शिकायत, योजना या रिकॉर्ड बोलीं।",
+    WORKER: "समझ में ना आइल। काम, शिकायत, योजना या रिकॉर्ड बोलीं।",
     CONTRACTOR: "समझ में ना आइल। रजिस्टर या हाज़िरी बोलीं।",
   },
   noise: "आवाज़ साफ़ ना आइल, फोन मुँह के लगे ले आके फेर से बोलीं।",
@@ -264,7 +270,7 @@ const bho: Catalogue = {
     wage: "एक दिन के मजूरी केतना बा? रुपया बोलीं।",
     amount: "केतना पइसा बाकी बा? रुपया बोलीं, या 'पता नइखे'।",
     days: "केतना दिन से पइसा ना मिलल? बोलीं।",
-    employment: "कवन साइट या ठेकेदार के शिकायत बा? नाम बोलीं।",
+    employment: "कवन साइट या ठेकेदार? नाम बोलीं।",
   },
   askAgain: {
     name: "नाम फेर से साफ़ बोलीं।",
@@ -284,11 +290,13 @@ const bho: Catalogue = {
     register: ({ name, trade, phone }) => `${name}, ${trade}, ${phone ? `फोन ${phone}` : "फोन नइखे"}। सही बा त हँ बोलीं।`,
     attendance: ({ site, date, count, names, wage }) => `${site}, ${date}, ${count} लोग, ${names} नाम, ${wage} रुपया। सही? हँ बोलीं।`,
     complaint: ({ what }) => `${what}। शिकायत दर्ज करीं? हँ बोलीं।`,
+    workday: ({ site, date }) => `${site}, ${date} काम कइलीं। ठेकेदार के भेजीं? हँ बोलीं।`,
   },
   whichField: {
     register: "का गलत बा? नाम, काम, साइट कि फोन बोलीं।",
     attendance: "का गलत बा? साइट, तारीख, गिनती, नाम कि मजूरी बोलीं।",
     complaint: "का गलत बा? पइसा, दिन कि साइट बोलीं।",
+    workday: "का गलत बा? साइट कि तारीख बोलीं।",
   },
   unknownName: ({ name }) => `${name} नया बाड़न? रजिस्टर करीं?`,
   enrolForAttendance: ({ name }) => `${name} के रजिस्टर करत बानी। का काम करेलन?`,
@@ -296,6 +304,7 @@ const bho: Catalogue = {
     register: ({ name }) => `${name} के पहचान आईडी बन गइल। अउर का करे के बा?`,
     attendance: ({ count }) => `${count} लोग के हाज़िरी सेव हो गइल। अउर का करे के बा?`,
     complaint: ({ ref }) => `शिकायत नंबर ${ref} दर्ज भइल। अउर का करे के बा?`,
+    workday: () => "काम दर्ज भइल, ठेकेदार मंजूरी दीहें। अउर का करे के बा?",
   },
   savedOffline: "इंटरनेट नइखे, बाद में सेव होई। अउर का करे के बा?",
   synced: ({ count }) => `बाकी ${count} काम सेव हो गइल। आगे बोलीं।`,
@@ -330,7 +339,7 @@ export const UI: Record<Lang, Record<string, string>> = {
     holdToTalk: "दबाकर रखिए और बोलिए", listening: "सुन रहे हैं…", thinking: "समझ रहे हैं…", speaking: "बोल रहे हैं…",
     secondsLeft: "सेकंड बाकी", you: "आपने कहा", yes: "हाँ", no: "नहीं", ok: "ठीक है", none: "कुछ नहीं / पता नहीं",
     pendingSync: "सेव होना बाकी", offline: "इंटरनेट नहीं है — काम बाद में सेव होगा", typeInstead: "लिखकर भरिए",
-    register: "नया मज़दूर", attendance: "हाज़िरी", complaint: "शिकायत", schemes: "योजना", record: "मेरा रिकॉर्ड",
+    register: "नया मज़दूर", attendance: "हाज़िरी", complaint: "शिकायत", workday: "आज का काम", schemes: "योजना", record: "मेरा रिकॉर्ड",
     cancel: "रद्द करें", all: "सब आए", today: "आज", yesterday: "कल", dayBefore: "परसों", privacy: "आवाज़ सेव नहीं होती — सिर्फ़ लिखा हुआ रिकॉर्ड रहता है।",
     readback: "जाँच लीजिए", saved: "सेव हो गया", queued: "बाद में सेव होगा", reference: "संदर्भ नंबर", pehchaanId: "पहचान आईडी",
     phoneLine: "फ़ोन लाइन (फ़ीचर फ़ोन)", changeLanguage: "भाषा बदलें", whatWrong: "क्या गलत है?",
@@ -340,7 +349,7 @@ export const UI: Record<Lang, Record<string, string>> = {
     holdToTalk: "दाबून धरा आणि बोला", listening: "ऐकत आहोत…", thinking: "समजत आहोत…", speaking: "बोलत आहोत…",
     secondsLeft: "सेकंद बाकी", you: "तुम्ही म्हणालात", yes: "हो", no: "नाही", ok: "ठीक", none: "काही नाही / माहीत नाही",
     pendingSync: "सेव्ह बाकी", offline: "इंटरनेट नाही — काम नंतर सेव्ह होईल", typeInstead: "लिहून भरा",
-    register: "नवीन कामगार", attendance: "हजेरी", complaint: "तक्रार", schemes: "योजना", record: "माझा रेकॉर्ड",
+    register: "नवीन कामगार", attendance: "हजेरी", complaint: "तक्रार", workday: "आजचे काम", schemes: "योजना", record: "माझा रेकॉर्ड",
     cancel: "रद्द करा", all: "सगळे आले", today: "आज", yesterday: "काल", dayBefore: "परवा", privacy: "आवाज सेव्ह होत नाही — फक्त लिहिलेला रेकॉर्ड राहतो।",
     readback: "तपासा", saved: "सेव्ह झाले", queued: "नंतर सेव्ह होईल", reference: "संदर्भ क्रमांक", pehchaanId: "पहचान आयडी",
     phoneLine: "फोन लाइन (फीचर फोन)", changeLanguage: "भाषा बदला", whatWrong: "काय चुकले?",
@@ -350,7 +359,7 @@ export const UI: Record<Lang, Record<string, string>> = {
     holdToTalk: "दबा के राखीं आ बोलीं", listening: "सुनत बानी…", thinking: "समझत बानी…", speaking: "बोलत बानी…",
     secondsLeft: "सेकंड बाकी", you: "रउआ कहलीं", yes: "हँ", no: "ना", ok: "ठीक बा", none: "कुछ ना / पता नइखे",
     pendingSync: "सेव होखे के बाकी", offline: "इंटरनेट नइखे — काम बाद में सेव होई", typeInstead: "लिख के भरीं",
-    register: "नया मजूर", attendance: "हाज़िरी", complaint: "शिकायत", schemes: "योजना", record: "हमार रिकॉर्ड",
+    register: "नया मजूर", attendance: "हाज़िरी", complaint: "शिकायत", workday: "आज के काम", schemes: "योजना", record: "हमार रिकॉर्ड",
     cancel: "रद्द करीं", all: "सब आइल", today: "आज", yesterday: "कल्ह", dayBefore: "परसों", privacy: "आवाज़ सेव ना होला — बस लिखल रिकॉर्ड रहेला।",
     readback: "जाँच लीं", saved: "सेव हो गइल", queued: "बाद में सेव होई", reference: "संदर्भ नंबर", pehchaanId: "पहचान आईडी",
     phoneLine: "फोन लाइन (फीचर फोन)", changeLanguage: "भाषा बदलीं", whatWrong: "का गलत बा?",

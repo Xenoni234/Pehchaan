@@ -66,7 +66,11 @@ export const voiceApi = {
   enrol: (payload: Record<string, unknown>) => request<Record<string, unknown>>("/api/voice/enrol", { method: "POST", body: JSON.stringify(payload) }),
   attendance: (payload: Record<string, unknown>) => request<Record<string, unknown>>("/api/voice/attendance", { method: "POST", body: JSON.stringify(payload) }),
   complaint: (payload: Record<string, unknown>) => request<Record<string, unknown>>("/api/voice/complaint", { method: "POST", body: JSON.stringify(payload) }),
+  workday: (payload: Record<string, unknown>) => request<Record<string, unknown>>("/api/voice/workday", { method: "POST", body: JSON.stringify(payload) }),
   record: () => request<RecordData>("/api/voice/record"),
+  /** How long a save took and how many retries it needed (pilot metrics). Best-effort. */
+  saveStats: (stats: { flow: string; lang: Lang; durationMs: number; retries: number }) =>
+    request<{ ok: true }>("/api/voice/stats", { method: "POST", body: JSON.stringify(stats) }),
   schemes: () => request<SchemeData>("/api/voice/schemes"),
 
   /** One step of the simulated phone call (feature-phone fallback). */
@@ -87,8 +91,9 @@ export type IvrAction =
   | { type: "hangup" }
 
 /** Sends a queued save; used by the outbox. */
-export function sendSave(flow: "register" | "attendance" | "complaint", payload: Record<string, unknown>) {
+export function sendSave(flow: "register" | "attendance" | "complaint" | "workday", payload: Record<string, unknown>) {
   if (flow === "register") return voiceApi.enrol(payload)
   if (flow === "attendance") return voiceApi.attendance(payload)
+  if (flow === "workday") return voiceApi.workday(payload)
   return voiceApi.complaint(payload)
 }

@@ -37,6 +37,7 @@ Optional settings: `SARVAM_STT_MODEL` (default `saaras:v3`), `SARVAM_TTS_MODEL` 
 | **Attendance** (contractor) | Site, date, head count and wage, e.g. "आज लोढा साइट पर बारह लोग आए, आठ सौ रुपये" in one sentence. Then the names are matched against the site's workers. An unknown name gets "विकास नया है? रजिस्टर करें?" and is enrolled onto the site, then the sheet resumes. Read-back, "हाँ", saved. |
 | **Wage complaint** (worker) | "दो हफ्ते से आठ सौ रुपये नहीं मिले" becomes a ticket with a reference such as `PC-482913`, read back as "पी सी 482 913". The contractor is notified. |
 | **Schemes** (worker) | BOCW days worked against the 90 needed, then PMSBY, then Ayushman Bharat, one at a time. |
+| **My work day** (worker) | "आज अंधेरी हाइट्स पर काम किया" (or "हाज़िरी लगानी है"): site (asked only if they work at more than one), date, read-back, "हाँ". Saved as present but **not approved** (`attendance.marked_via = VOICE_SELF`). The contractor gets a "Work day to approve" notification and approves it in **Attendance**, like a GPS check-in. "काम किया पर पैसा नहीं मिला" stays a wage complaint. |
 | **My record** (worker) | "मेरा रिकॉर्ड दिखाओ": days and earnings this month, and what is still owed. |
 
 ### Errors, by voice
@@ -52,6 +53,19 @@ Optional settings: `SARVAM_STT_MODEL` (default `saaras:v3`), `SARVAM_TTS_MODEL` 
 - Only the transcript and the structured record are stored (`voice_interactions`, plus the record itself).
 - Consent is recorded per user, language and channel (`voice_consents`).
 - **Offline**: saves are queued on the phone, and the assistant says "इंटरनेट नहीं है, बाद में सेव होगा।". They sync, in order, when the connection returns. Each carries an id, so a save that syncs twice is stored once. A worker enrolled offline from an attendance sheet is attached to that sheet when both sync. Replies heard before are cached and also play offline. The mic needs internet, so offline the buttons take over.
+
+## Pilot metrics
+
+The targets promised in the Round 1 submission are measured on live data in **Admin → Voice** (`GET /api/admin/voice-metrics`, last 30 days):
+
+| Target | How it is measured |
+|---|---|
+| ≥ 80% of working days logged by voice | `attendance` rows with `marked_via` `VOICE` or `VOICE_SELF`, out of all rows |
+| Contractors spend < 2 min a day | After each attendance save the page posts its duration (`POST /api/voice/stats`); summed per contractor per day, median |
+| ≥ 85% of voice entries saved on the 1st or 2nd try | Failed tries before each save (noise, not understood), from the same stats |
+| Missed wage → recorded complaint | Median `pending_days` of complaints: how overdue the wage was when the worker spoke up |
+
+The stats carry only the flow, language, duration and retry count, never audio or text.
 
 ## Phone line (feature phones)
 
@@ -90,7 +104,8 @@ user's own number (`/api/voice/ivr/simulate`).
 | `web/src/lib/voice/sarvam.js` | Sarvam speech-to-text and text-to-speech (in memory; recent replies cached) |
 | `web/src/lib/voice/service.js` | Enrol, attendance, complaint, record and schemes; consent and audit log |
 | `web/src/lib/voice/ivr.js`, `ivrPrompts.js` | Phone line |
-| `web/src/app/api/voice/*` | API routes |
+| `web/src/app/api/voice/*` | API routes (`workday` = a worker's own day; `stats` = save timings for the pilot metrics) |
+| `web/src/app/api/admin/voice-metrics`, `web/src/app/admin/VoiceMetrics.js` | Pilot targets on the admin Voice tab |
 | `worker-portal/src/voice/dialog.ts` | The conversation as a pure state machine (flows, read-back, corrections, fallbacks) |
 | `worker-portal/src/voice/prompts.ts` | Every spoken reply, in three languages |
 | `worker-portal/src/voice/audio.ts`, `speech.ts`, `outbox.ts` | Mic capture (16 kHz WAV, level, noise check), spoken replies and chime, offline queue |

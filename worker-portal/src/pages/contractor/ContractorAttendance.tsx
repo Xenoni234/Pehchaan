@@ -187,9 +187,13 @@ export const ContractorAttendance: React.FC = () => {
                         GPS · {att.distanceMeters} m{att.approvedAt ? ' · approved' : ''}
                       </div>
                     )}
+                    {att.markedVia === 'VOICE_SELF' && (
+                      <div className="text-xs text-gray-500">🎙 Worker said by voice{att.approvedAt ? ' · approved' : ' · needs approval'}</div>
+                    )}
+                    {att.markedVia === 'VOICE' && <div className="text-xs text-gray-500">🎙 Marked by voice</div>}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-right">
-                    {att.distanceMeters != null && !att.approvedAt && (
+                    {(att.distanceMeters != null || att.markedVia === 'VOICE_SELF') && !att.approvedAt && (
                       <button
                         onClick={async () => {
                           try {

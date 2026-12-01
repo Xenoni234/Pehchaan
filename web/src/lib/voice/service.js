@@ -238,6 +238,54 @@ export async function markAttendance({ user, worksiteId, date, workerCount, dail
   });
 }
 
+// ---- A worker's own day of work ---------------------------------------------------------------
+
+/**
+ * A worker says they worked at one of their sites on a day. It is recorded as PRESENT but not
+ * approved (marked_via VOICE_SELF): the contractor confirms it in Attendance, like a GPS check-in.
+ * Saving the same day twice is harmless; the day is stored once.
+ */
+export async function logOwnWorkday({ user, employmentId, date, language, transcript }) {
+  const worker = user.worker;
+  if (!worker) throw new VoiceActionError('Worker profile not found', 404, 'no_worker');
+  const day = attendanceDay(date);
+  const employment = await prisma.employment.findUnique({ where: { id: employmentId }, include: { worksite: true, contractor: true } });
+  if (!employment || employment.workerId !== worker.id) throw new VoiceActionError('That site is not one of yours', 400, 'not_your_site');
+  if (employment.employmentStatus !== 'ACTIVE') throw new VoiceActionError('You are no longer working at that site', 400, 'not_active');
+
+  const existing = await prisma.attendance.findUnique({ where: { employmentId_attendanceDate: { employmentId, attendanceDate: day } } });
+  if (existing) {
+    return { attendanceId: existing.id, alreadyMarked: true, approved: !!existing.approvedAt, site: employment.worksite.name };
+  }
+  let created;
+  try {
+    created = await prisma.attendance.create({
+      data: { employmentId, attendanceDate: day, status: 'PRESENT', markedVia: 'VOICE_SELF' },
+    });
+  } catch (err) {
+    if (err.code !== 'P2002') throw err; // saved twice at once (offline sync): already there
+    const again = await prisma.attendance.findUnique({ where: { employmentId_attendanceDate: { employmentId, attendanceDate: day } } });
+    return { attendanceId: again?.id, alreadyMarked: true, approved: !!again?.approvedAt, site: employment.worksite.name };
+  }
+  await logInteraction({
+    userId: user.id,
+    language,
+    intent: 'workday',
+    transcript,
+    record: { attendanceId: created.id, employmentId, date: isoDay(day) },
+  });
+  if (employment.contractor?.userId) {
+    await notify(employment.contractor.userId, {
+      type: 'ATTENDANCE',
+      title: 'Work day to approve',
+      message: `${worker.name} says they worked at ${employment.worksite.name} on ${isoDay(day)}. Approve it in Attendance.`,
+      priority: 'NORMAL',
+      actionUrl: '/contractor/attendance',
+    });
+  }
+  return { attendanceId: created.id, alreadyMarked: false, approved: false, site: employment.worksite.name };
+}
+
 // ---- Wage complaints --------------------------------------------------------------------------
 
 /** Short, easy-to-read-aloud reference: "PC-482913". */

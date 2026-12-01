@@ -162,6 +162,14 @@ export const voiceAttendanceSchema = z.object({
   clientRef,
 });
 
+export const voiceWorkdaySchema = z.object({
+  lang: voiceLang,
+  employmentId: uuid,
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid date'),
+  transcript: z.string().trim().min(1).max(4000),
+  clientRef,
+});
+
 export const voiceComplaintSchema = z.object({
   lang: voiceLang,
   employmentId: uuid.nullable().optional(),

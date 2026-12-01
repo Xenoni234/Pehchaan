@@ -263,6 +263,35 @@ test("complaint in Marathi asks only for what is missing", () => {
   assert.match(t.text, /800 रुपये, 14 दिवसांपासून/)
 })
 
+test("worker logs their own day by voice; it goes to the contractor for approval", () => {
+  const t = new Talk(worker)
+  t.say("आज लोढा साइट पर काम किया")
+  assert.equal(t.state.flow, "workday")
+  assert.equal(t.state.step, "confirm")
+  assert.match(t.text, /Lodha Palava, आज काम किया। ठेकेदार को भेजें\? हाँ बोलिए।/)
+  t.say("हाँ")
+  const save = t.saves.at(-1)!
+  assert.deepEqual({ flow: save.flow, emp: save.payload.employmentId, date: save.payload.date }, { flow: "workday", emp: "m1", date: TODAY })
+  t.send({ type: "saved", flow: "workday", result: { attendanceId: "a1", alreadyMarked: false } })
+  assert.equal(t.text, (PROMPTS.hi.saved.workday as () => string)())
+  assert.equal(t.state.step, "home")
+
+  // "Hazri lagani hai" from a worker is the same flow; the date is asked when it wasn't said.
+  const h = new Talk(worker, "mr")
+  h.say("हजेरी लावायची आहे")
+  assert.equal(h.state.flow, "workday")
+  assert.equal(h.state.field, "date")
+  h.say("काल")
+  assert.equal(h.state.step, "confirm")
+  h.say("तारीख चुकीची आहे")
+  assert.equal(h.state.field, "date")
+
+  // Not on any site: nothing to log against, so the worker is sent to GPS attendance.
+  const none = new Talk({ ...worker, employments: [] })
+  none.say("आज काम किया")
+  assert.equal(none.text, PROMPTS.hi.workerAttendance)
+})
+
 test("my record and scheme help", () => {
   const t = new Talk(worker)
   t.say("मेरा रिकॉर्ड दिखाओ")

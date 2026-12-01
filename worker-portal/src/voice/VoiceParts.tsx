@@ -281,7 +281,7 @@ export type FallbackAction =
   | { type: "input"; field: Field; value: unknown; display?: string }
   | { type: "answer"; yes: boolean }
   | { type: "correct"; field: Field }
-  | { type: "start"; flow: "register" | "attendance" | "complaint" | "schemes" | "record" }
+  | { type: "start"; flow: "register" | "attendance" | "complaint" | "workday" | "schemes" | "record" }
 
 /** Buttons / number pad / text box for whatever the assistant is waiting for. */
 export function FallbackInput({ state, ctx, lang, onAction, fieldsForCorrection }: {

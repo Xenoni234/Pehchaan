@@ -48,6 +48,11 @@ public class Attendance {
     @Column(name = "approved_at")
     private OffsetDateTime approvedAt;
 
+    // V14: how the day was recorded: VOICE (contractor spoke it) or VOICE_SELF (worker said it; needs approval).
+    @Column(name = "marked_via", insertable = false, updatable = false)
+    private String markedVia;
+
+    public String getMarkedVia() { return markedVia; }
     public Integer getDistanceMeters() { return distanceMeters; }
     public UUID getApprovedBy() { return approvedBy; }
     public void setApprovedBy(UUID approvedBy) { this.approvedBy = approvedBy; }

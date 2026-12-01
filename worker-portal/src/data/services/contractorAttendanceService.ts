@@ -16,6 +16,8 @@ export interface ContractorAttendanceResponse {
   status: string;
   distanceMeters: number | null;
   approvedAt: string | null;
+  /** VOICE: spoken by the contractor. VOICE_SELF: the worker said they worked (needs approval). */
+  markedVia?: string | null;
 }
 
 export interface ContractorAttendanceCreateRequest {

@@ -5,7 +5,7 @@ import { understand } from '@/lib/voice/nlu';
 import { voiceContext } from '@/lib/voice/service';
 import { overLimit, readAudio, voiceErrorResponse } from '@/lib/voice/http';
 
-const FLOWS = ['register', 'attendance', 'complaint', 'schemes', 'record'];
+const FLOWS = ['register', 'attendance', 'complaint', 'workday', 'schemes', 'record'];
 
 // One turn of a voice conversation: speech (or typed text) in, transcript plus understood intent,
 // yes/no, correction and fields (each with a confidence) out. The audio is transcribed in memory

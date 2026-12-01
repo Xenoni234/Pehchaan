@@ -146,7 +146,8 @@ public class ContractorAttendanceService {
                 a.getHoursWorked(),
                 a.getStatus(),
                 a.getDistanceMeters(),
-                a.getApprovedAt()
+                a.getApprovedAt(),
+                a.getMarkedVia()
         );
     }
 }

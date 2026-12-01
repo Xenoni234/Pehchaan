@@ -40,8 +40,8 @@ Labourers gather at *nakas* (street-corner hiring points) waiting for work. They
 | **Customers** | Rapido-style booking: pick a service, see verified workers nearby on a list or map, book, track live, call, pay (cash/UPI), then rate. |
 | **Contractors** | Hire requests from builders; worksites with a GPS pin on a map; jobs and applicants; workforce; attendance with approval of GPS check-ins; wage records and payouts. |
 | **Builders** | Create sites on a map, hire contractors, track progress, rate contractors. |
-| **Admins** | Verify workers (this issues the Pehchaan ID) and verify their skills. |
-| **Voice** | Speak Hindi, Marathi or Bhojpuri: contractors enrol workers and mark attendance; workers file wage complaints, ask about schemes and hear their record. Feature phones use a phone line. See **[VOICE.md](VOICE.md)**. |
+| **Admins** | Verify workers (this issues the Pehchaan ID), verify their skills, and track the voice pilot targets (share of days logged by voice, contractor minutes per day, saves on the 1st or 2nd try). |
+| **Voice** | Speak Hindi, Marathi or Bhojpuri: contractors enrol workers and mark attendance; workers log their own work day (the contractor approves it), file wage complaints, ask about schemes and hear their record. Feature phones use a phone line. See **[VOICE.md](VOICE.md)**. |
 
 ## Architecture: one URL, three services, one database
 
@@ -73,8 +73,8 @@ Labourers gather at *nakas* (street-corner hiring points) waiting for work. They
 
 ```bash
 cd backend && ./gradlew test                                  # 148 backend tests
-cd web && npm run lint && npm test && npm run build              # npm test: voice understanding
-cd worker-portal && npx tsc --noEmit && npm test && npm run build  # npm test: voice flows
+cd web && npm run lint && npm test && npm run build              # npm test: 16 voice-understanding tests
+cd worker-portal && npx tsc --noEmit && npm test && npm run build  # npm test: 15 voice-flow tests
 node --env-file=.env web/scripts/smoke.mjs                    # 72 end-to-end checks against the running stack
 ```
 

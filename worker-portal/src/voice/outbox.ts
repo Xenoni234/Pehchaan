@@ -4,7 +4,7 @@ import { sendSave, VoiceApiError } from "./api.ts"
 // connection is back. Each carries its clientRef so a save that is sent twice is stored once.
 // Only the structured record and transcript are queued — never audio.
 
-export type SaveFlow = "register" | "attendance" | "complaint"
+export type SaveFlow = "register" | "attendance" | "complaint" | "workday"
 export interface OutboxItem {
   clientRef: string
   flow: SaveFlow

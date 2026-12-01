@@ -102,6 +102,7 @@ export function norm(word) {
     .replace(/oo/g, 'u')
     .replace(/ou/g, 'au')
     .replace(/y$/g, 'i') // "hindy"/"hindi"
+    .replace(/aya(?=[bcdfghjklmnpqrstvxz])/g, 'ai') // "nayak"/"naik", "gayakvad"/"gaikvad"
     .replace(/(.)\1+/g, '$1') // aa→a, ss→s, tt→t
     .replace(/([ie])n$/, '$1'); // nasal endings: "nahin"/"nahi", "hain"/"hai"
 }

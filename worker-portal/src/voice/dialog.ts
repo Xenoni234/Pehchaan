@@ -103,8 +103,11 @@ export type Card =
 
 export interface Reply { text: string; card: Card }
 
+/** Flows that end in a save. "workday" is a worker telling their contractor they worked that day. */
+export type SaveFlow = "register" | "attendance" | "complaint" | "workday"
+
 export type Effect =
-  | { kind: "save"; flow: "register" | "attendance" | "complaint"; payload: Record<string, unknown>; clientRef: string }
+  | { kind: "save"; flow: SaveFlow; payload: Record<string, unknown>; clientRef: string }
   | { kind: "load"; what: "record" | "schemes" }
   | { kind: "reparse"; text: string; flow: Flow }
   | { kind: "chime" }
@@ -117,8 +120,8 @@ export type DialogEvent =
   | { type: "answer"; yes: boolean }
   | { type: "correct"; field: Field }
   | { type: "cancel" }
-  | { type: "saved"; flow: "register" | "attendance" | "complaint"; result: Record<string, unknown> }
-  | { type: "queued"; flow: "register" | "attendance" | "complaint"; clientRef: string }
+  | { type: "saved"; flow: SaveFlow; result: Record<string, unknown> }
+  | { type: "queued"; flow: SaveFlow; clientRef: string }
   | { type: "saveFailed"; code?: string }
   | { type: "loaded"; what: "record"; data: RecordData }
   | { type: "loaded"; what: "schemes"; data: SchemeData }
@@ -127,10 +130,19 @@ export type DialogEvent =
 
 export interface Output { state: DialogState; replies: Reply[]; effects: Effect[] }
 
-const FLOW_FIELDS: Record<"register" | "attendance" | "complaint", Field[]> = {
+const FLOW_FIELDS: Record<SaveFlow, Field[]> = {
   register: ["name", "trade", "pastSites", "phone"],
   attendance: ["site", "date", "count", "names", "wage"],
   complaint: ["amount", "days", "employment"],
+  workday: ["employment", "date"],
+}
+
+/** A worker's current sites: the ones a spoken work day can be logged against. */
+const activeEmployments = (ctx: VoiceContext) => (ctx.employments ?? []).filter((e) => e.active)
+
+/** Workers speak of "attendance" as their own day of work; that is the workday flow for them. */
+function asFlow(intent: Flow | null, ctx: VoiceContext): Flow | null {
+  return intent === "attendance" && ctx.role === "WORKER" ? "workday" : intent
 }
 
 const newRef = () =>
@@ -171,6 +183,9 @@ const reply = (text: string, card: Card = { kind: "info" }): Reply => ({ text, c
 function fieldsFor(state: DialogState, ctx: VoiceContext): Field[] {
   if (state.flow === "complaint") {
     return FLOW_FIELDS.complaint.filter((f) => f !== "employment" || (ctx.employments?.length ?? 0) > 1)
+  }
+  if (state.flow === "workday") {
+    return FLOW_FIELDS.workday.filter((f) => f !== "employment" || activeEmployments(ctx).length > 1)
   }
   if (state.flow === "register" || state.flow === "attendance") return FLOW_FIELDS[state.flow]
   return []
@@ -309,6 +324,12 @@ function readback(state: DialogState, ctx: VoiceContext): Reply {
       { kind: "readback", flow: "attendance", rows, note }
     )
   }
+  if (state.flow === "workday") {
+    return reply(
+      say(lang, P(state).readback.workday, { site: s.employment!.spoken, date: s.date!.spoken }),
+      { kind: "readback", flow: "workday", rows }
+    )
+  }
   // complaint
   const parts: string[] = []
   const amount = s.amount?.value as number | null | undefined
@@ -373,12 +394,13 @@ function fail(state: DialogState, ctx: VoiceContext, noise: boolean): Output {
 function startFlow(state: DialogState, flow: Flow, ctx: VoiceContext): Output {
   const p = P(state)
   const fresh: DialogState = { ...initialState(state.lang, state.today), flow, step: "ask" }
-  const workerOnly = flow === "complaint" || flow === "schemes" || flow === "record"
+  if (ctx.role === "WORKER" && flow === "attendance") return startFlow(state, "workday", ctx)
+  if (ctx.role === "CONTRACTOR" && flow === "workday") return startFlow(state, "attendance", ctx)
+  const workerOnly = flow === "complaint" || flow === "workday" || flow === "schemes" || flow === "record"
   if (ctx.role === "CONTRACTOR" && workerOnly) return goHome(state, p.contractorOnlyWorker)
   if (ctx.role === "WORKER" && flow === "register") {
     return goHome(state, say(state.lang, p.workerRegistered), { kind: "saved", flow: "register", big: ctx.pehchaanId ?? undefined })
   }
-  if (ctx.role === "WORKER" && flow === "attendance") return goHome(state, p.workerAttendance, { kind: "link", to: "/attendance" })
   if (flow === "record" || flow === "schemes") {
     return out({ ...fresh, step: "loading" }, [], [{ kind: "load", what: flow }])
   }
@@ -387,6 +409,15 @@ function startFlow(state: DialogState, flow: Flow, ctx: VoiceContext): Output {
     const sites = ctx.sites ?? []
     if (!sites.length) return goHome(state, p.noSites)
     if (sites.length === 1) next = { ...next, slots: { site: { value: sites[0].id, display: sites[0].name, spoken: sites[0].name } } }
+  }
+  if (flow === "workday") {
+    const active = activeEmployments(ctx)
+    // Not on any site yet: a work day has no contractor to confirm it.
+    if (!active.length) return goHome(state, p.workerAttendance, { kind: "link", to: "/attendance" })
+    if (active.length === 1) {
+      const e = active[0]
+      next = { ...next, slots: { employment: { value: e.id, display: e.label, spoken: e.siteName } } }
+    }
   }
   if (flow === "complaint" && ctx.employments?.length === 1) {
     const e = ctx.employments[0]
@@ -398,6 +429,8 @@ function startFlow(state: DialogState, flow: Flow, ctx: VoiceContext): Output {
 function savePayload(state: DialogState): Effect {
   const s = state.slots
   const transcript = state.transcripts.join(" | ").slice(0, 3900)
+  // Failed tries before this save (noise, not understood): feeds the "saved on 1st or 2nd try" metric.
+  const retries = Object.values(state.attempts).reduce((a, b) => a + b, 0)
   if (state.flow === "register") {
     const parent = state.parent
     return {
@@ -412,6 +445,7 @@ function savePayload(state: DialogState): Effect {
         phone: s.phone?.value ?? null,
         transcript,
         clientRef: state.clientRef,
+        retries,
         ...(parent?.slots.site && { worksiteId: parent.slots.site.value }),
         ...(parent?.slots.wage?.value != null && { dailyWage: parent.slots.wage.value }),
       },
@@ -433,7 +467,16 @@ function savePayload(state: DialogState): Effect {
         employmentRefs: state.people.filter((p) => !p.id && p.ref).map((p) => p.ref),
         transcript,
         clientRef: state.clientRef,
+        retries,
       },
+    }
+  }
+  if (state.flow === "workday") {
+    return {
+      kind: "save",
+      flow: "workday",
+      clientRef: state.clientRef,
+      payload: { lang: state.lang, employmentId: s.employment!.value, date: s.date!.value, transcript: transcript || "(voice work day)", clientRef: state.clientRef, retries },
     }
   }
   return {
@@ -447,6 +490,7 @@ function savePayload(state: DialogState): Effect {
       pendingDays: s.days?.value ?? null,
       transcript: transcript || "(voice complaint)",
       clientRef: state.clientRef,
+      retries,
     },
   }
 }
@@ -526,6 +570,13 @@ export function step(state: DialogState, event: DialogEvent, ctx: VoiceContext):
           { label: FIELD_LABELS[state.lang].site, value: state.slots.site?.display ?? "" },
           { label: FIELD_LABELS[state.lang].date, value: state.slots.date?.display ?? "" },
           { label: FIELD_LABELS[state.lang].names, value: String(count) },
+        ] })
+        return { ...home, effects }
+      }
+      if (event.flow === "workday") {
+        const home = goHome(state, say(state.lang, p.saved.workday), { kind: "saved", flow: "workday", rows: [
+          { label: FIELD_LABELS[state.lang].employment, value: state.slots.employment?.display ?? "" },
+          { label: FIELD_LABELS[state.lang].date, value: state.slots.date?.display ?? "" },
         ] })
         return { ...home, effects }
       }
@@ -630,18 +681,19 @@ function onUnderstood(state: DialogState, result: NluResult, ctx: VoiceContext, 
   if (result.command === "repeat" && state.lastReplies.length) return out(state, state.lastReplies)
   if (result.command === "help" && state.step === "home") return out(state, [reply(p.home[ctx.role], { kind: "prompt" })])
 
-  const strongIntent = result.intent && result.intent.confidence >= 0.9 ? result.intent.value : null
+  const strongIntent = asFlow(result.intent && result.intent.confidence >= 0.9 ? result.intent.value : null, ctx)
 
   switch (state.step) {
     case "home": {
-      const intent = result.intent && result.intent.confidence >= CONFIDENCE_THRESHOLD ? result.intent.value : null
+      const intent = asFlow(result.intent && result.intent.confidence >= CONFIDENCE_THRESHOLD ? result.intent.value : null, ctx)
       if (!intent) return fail(state, ctx, false)
       const started = startFlow(state, intent, ctx)
       // The same sentence may already carry the details ("do hafte se paisa nahi mila"):
       // ask the server to read it again for this flow's fields.
-      const needsFields = (intent === "register" || intent === "attendance" || intent === "complaint") && started.state.flow === intent
+      const flow = started.state.flow
+      const needsFields = flow === "register" || flow === "attendance" || flow === "complaint" || flow === "workday"
       if (needsFields && result.transcript) {
-        return { ...started, state: { ...started.state, transcripts: [result.transcript] }, replies: [], effects: [...started.effects, { kind: "reparse", text: result.transcript, flow: intent }] }
+        return { ...started, state: { ...started.state, transcripts: [result.transcript] }, replies: [], effects: [...started.effects, { kind: "reparse", text: result.transcript, flow }] }
       }
       return started
     }

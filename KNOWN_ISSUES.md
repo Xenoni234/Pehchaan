@@ -39,6 +39,8 @@ Added with the voice assistant (see [VOICE.md](VOICE.md)).
   from construction sites.
 - **Bhojpuri** has no Sarvam recogniser or voice of its own; it uses Hindi for both. Replies are
   written in Bhojpuri.
+- **Pilot metrics** need real use to mean anything: the admin Voice tab shows them from day one, but the
+  numbers are only demo traffic until a pilot runs. Saves made offline are not timed.
 - **Spring backend** doesn't know about `attendance.daily_wage` (the wage spoken during voice
   attendance). The web payout calculation uses it, and the backend only reads the resulting wage
   records, so totals agree today; any future backend wage maths must use it too.

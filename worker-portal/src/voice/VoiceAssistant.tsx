@@ -4,7 +4,7 @@ import { useAuth } from "../auth/AuthProvider"
 import { Icon } from "../components/AppUI"
 import { Recorder, type MicError } from "./audio.ts"
 import { chime, micCue, prefetch, speak, stopSpeaking } from "./speech.ts"
-import { voiceApi, VoiceApiError } from "./api.ts"
+import { sendSave, voiceApi, VoiceApiError } from "./api.ts"
 import { enqueue, failedItems, dismissFailed, pendingItems, resolveRefs, subscribe, syncOutbox } from "./outbox.ts"
 import {
   expectation, initialState, isFallback, step,
@@ -60,6 +60,12 @@ export default function VoiceAssistant() {
 
   const [dialog, setDialog] = useState<DialogState>(() => initialState(lang ?? "hi", todayInIndia()))
   const dialogRef = useRef(dialog)
+  // When the current flow started: how long a save took, for the pilot metrics.
+  const flowStartedAt = useRef<number | null>(null)
+  useEffect(() => {
+    if (!dialog.flow) flowStartedAt.current = null
+    else if (flowStartedAt.current === null) flowStartedAt.current = Date.now()
+  }, [dialog.flow])
   const [feed, setFeed] = useState<FeedItem[]>([])
   const feedId = useRef(0)
 
@@ -192,9 +198,12 @@ export default function VoiceAssistant() {
         return
       }
       try {
-        const api = effect.flow === "register" ? voiceApi.enrol : effect.flow === "attendance" ? voiceApi.attendance : voiceApi.complaint
-        const result = await api(payload)
+        const result = await sendSave(effect.flow, payload)
         dispatch({ type: "saved", flow: effect.flow, result })
+        if (!result.duplicate && !result.alreadyMarked) {
+          const durationMs = flowStartedAt.current ? Date.now() - flowStartedAt.current : 0
+          voiceApi.saveStats({ flow: effect.flow, lang: dialogRef.current.lang, durationMs, retries: Number(effect.payload.retries ?? 0) }).catch(() => {})
+        }
         if (effect.flow === "register" && result.employmentId) {
           // A worker added from an attendance sheet: refresh the site's list for name matching.
           voiceApi.context().then((c) => {
@@ -352,6 +361,7 @@ export default function VoiceAssistant() {
     if (dialog.flow === "register") return ["name", "trade", "pastSites", "phone"]
     if (dialog.flow === "attendance") return ["site", "date", "count", "names", "wage"]
     if (dialog.flow === "complaint") return (ctx.employments?.length ?? 0) > 1 ? ["amount", "days", "employment"] : ["amount", "days"]
+    if (dialog.flow === "workday") return (ctx.employments?.filter((e) => e.active).length ?? 0) > 1 ? ["employment", "date"] : ["date"]
     return []
   }, [dialog.flow, ctx.employments])
 
@@ -368,7 +378,7 @@ export default function VoiceAssistant() {
   const p = PROMPTS[lang]
   const voiceOff = consented === false || micBlocked !== null
   const showFallback = voiceOff || !online || isFallback(dialog)
-  const intents = portalRole === "CONTRACTOR" ? (["register", "attendance"] as const) : (["complaint", "schemes", "record"] as const)
+  const intents = portalRole === "CONTRACTOR" ? (["register", "attendance"] as const) : (["workday", "complaint", "schemes", "record"] as const)
 
   return (
     <div className="voice-page">
